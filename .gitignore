@@ -1,0 +1,18 @@
+# Build output
+build/
+*.o
+*.d
+*.elf
+*.hex
+*.bin
+*.map
+*.lst
+
+# IDE and editor files
+.vscode/
+.idea/
+*.launch
+
+# OS files
+Thumbs.db
+.DS_Store

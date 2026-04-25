@@ -75,6 +75,26 @@ void Error_Handler(void);
 /* USER CODE END EFP */
 
 /* Private defines -----------------------------------------------------------*/
+#define CHG_CE_Pin LL_GPIO_PIN_14
+#define CHG_CE_GPIO_Port GPIOC
+#define CHG_STAT_Pin LL_GPIO_PIN_15
+#define CHG_STAT_GPIO_Port GPIOC
+#define TOUCH1_Pin LL_GPIO_PIN_0
+#define TOUCH1_GPIO_Port GPIOA
+#define TOUCH1_EXTI_IRQn EXTI0_1_IRQn
+#define TOUCH2_Pin LL_GPIO_PIN_1
+#define TOUCH2_GPIO_Port GPIOA
+#define TOUCH2_EXTI_IRQn EXTI0_1_IRQn
+#define OUT_CTRL_Pin LL_GPIO_PIN_5
+#define OUT_CTRL_GPIO_Port GPIOA
+#define IN_ST_Pin LL_GPIO_PIN_6
+#define IN_ST_GPIO_Port GPIOA
+#define SW1_Pin LL_GPIO_PIN_7
+#define SW1_GPIO_Port GPIOA
+#define SW1_EXTI_IRQn EXTI4_15_IRQn
+#define SW2_Pin LL_GPIO_PIN_8
+#define SW2_GPIO_Port GPIOA
+#define SW2_EXTI_IRQn EXTI4_15_IRQn
 #ifndef NVIC_PRIORITYGROUP_0
 #define NVIC_PRIORITYGROUP_0         ((uint32_t)0x00000007) /*!< 0 bit  for pre-emption priority,
                                                                  4 bits for subpriority */

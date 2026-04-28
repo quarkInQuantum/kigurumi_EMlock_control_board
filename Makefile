@@ -45,6 +45,7 @@ Core/Src/tim.c \
 Core/Src/usart.c \
 Core/Src/wwdg.c \
 Core/Src/stm32c0xx_it.c \
+Core/Src/flash_if.c \
 Drivers/STM32C0xx_HAL_Driver/Src/stm32c0xx_ll_gpio.c \
 Drivers/STM32C0xx_HAL_Driver/Src/stm32c0xx_ll_exti.c \
 Drivers/STM32C0xx_HAL_Driver/Src/stm32c0xx_ll_adc.c \
@@ -153,7 +154,7 @@ CFLAGS += -MMD -MP -MF"$(@:%.o=%.d)"
 # LDFLAGS
 #######################################
 # link script
-LDSCRIPT = STM32C011XX_FLASH.ld
+LDSCRIPT = STM32C011XX_APP.ld
 
 # libraries
 LIBS = -lc -lm -lnosys 

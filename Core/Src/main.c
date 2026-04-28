@@ -29,6 +29,9 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "stdbool.h"
+
+/* OTA flash operations */
+int OTA_RequestUpdate(void);
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -54,6 +57,7 @@ bool touch2 = false;       // TOUCH2 触摸状态 (PA1), EXTI 中断置位
 bool power_good = false;   // TPS2116 电源状态 (PA6): true=USB_5V供电, false=电池供电
 bool beep_status = false;  // 蜂鸣器已响标记, 防止单次触摸时重复触发
 uint16_t sleep_counter = 0; // STOP 模式延时计数, 每 100ms 递增, >=10 进入低功耗
+uint8_t  ota_detect_state = 0; // "+++" 检测状态机: 0=空闲, 1-3=已收到n个'+'
 
 /* USER CODE END PV */
 
@@ -153,6 +157,22 @@ int main(void)
       LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);  // 关 TIM14 时钟省电
       LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin); // 关锁驱动
       LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);       // CE=LOW, 使能超级电容充电
+
+      // 串口OTA检测: 收到 "+++" 序列则进入OTA模式
+      if ((USART1->ISR & USART_ISR_RXNE_RXFNE) != 0U) {
+        uint8_t ch = (uint8_t)(USART1->RDR & 0xFFU);
+        if (ch == '+') {
+          ota_detect_state++;
+          if (ota_detect_state >= 3) {
+            ota_detect_state = 0;
+            if (OTA_RequestUpdate() == 0) {
+              NVIC_SystemReset();
+            }
+          }
+        } else {
+          ota_detect_state = 0;
+        }
+      }
     }
     else if (touch1 && touch2)
     {

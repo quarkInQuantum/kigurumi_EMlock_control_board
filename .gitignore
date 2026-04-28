@@ -13,6 +13,14 @@ build/
 .idea/
 *.launch
 
+# Claude Code
+.claude/
+
+# Backup and temp files
+*.bak
+*.orig
+*~
+
 # OS files
 Thumbs.db
 .DS_Store

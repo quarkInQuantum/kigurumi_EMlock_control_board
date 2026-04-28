@@ -22,6 +22,7 @@
 #include "stm32c0xx_it.h"
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "stdbool.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -57,7 +58,8 @@
 /* External variables --------------------------------------------------------*/
 
 /* USER CODE BEGIN EV */
-
+extern bool touch1, touch2;
+extern bool power_good;  // TPS2116 电源状态: true=5V_IN供电, false=电池供电
 /* USER CODE END EV */
 
 /******************************************************************************/
@@ -127,7 +129,7 @@ void SysTick_Handler(void)
   /* USER CODE BEGIN SysTick_IRQn 0 */
 
   /* USER CODE END SysTick_IRQn 0 */
-
+  // SysTick 未使能中断 (LL_mDelay 使用硬件 COUNTFLAG 轮询), 此 ISR 保留为空
   /* USER CODE BEGIN SysTick_IRQn 1 */
 
   /* USER CODE END SysTick_IRQn 1 */
@@ -165,28 +167,28 @@ void EXTI0_1_IRQHandler(void)
   {
     LL_EXTI_ClearFallingFlag_0_31(LL_EXTI_LINE_0);
     /* USER CODE BEGIN LL_EXTI_LINE_0_FALLING */
-
+    touch1 = false;  // TOUCH1 松开
     /* USER CODE END LL_EXTI_LINE_0_FALLING */
   }
   if (LL_EXTI_IsActiveRisingFlag_0_31(LL_EXTI_LINE_0) != RESET)
   {
     LL_EXTI_ClearRisingFlag_0_31(LL_EXTI_LINE_0);
     /* USER CODE BEGIN LL_EXTI_LINE_0_RISING */
-
+    touch1 = true;  // TOUCH1 触摸
     /* USER CODE END LL_EXTI_LINE_0_RISING */
   }
   if (LL_EXTI_IsActiveFallingFlag_0_31(LL_EXTI_LINE_1) != RESET)
   {
     LL_EXTI_ClearFallingFlag_0_31(LL_EXTI_LINE_1);
     /* USER CODE BEGIN LL_EXTI_LINE_1_FALLING */
-
+    touch2 = false;  // TOUCH2 松开
     /* USER CODE END LL_EXTI_LINE_1_FALLING */
   }
   if (LL_EXTI_IsActiveRisingFlag_0_31(LL_EXTI_LINE_1) != RESET)
   {
     LL_EXTI_ClearRisingFlag_0_31(LL_EXTI_LINE_1);
     /* USER CODE BEGIN LL_EXTI_LINE_1_RISING */
-
+    touch2 = true;  // TOUCH2 触摸
     /* USER CODE END LL_EXTI_LINE_1_RISING */
   }
   /* USER CODE BEGIN EXTI0_1_IRQn 1 */
@@ -206,14 +208,14 @@ void EXTI4_15_IRQHandler(void)
   {
     LL_EXTI_ClearFallingFlag_0_31(LL_EXTI_LINE_6);
     /* USER CODE BEGIN LL_EXTI_LINE_6_FALLING */
-
+    power_good = false;  // TPS2116 切换到电池供电
     /* USER CODE END LL_EXTI_LINE_6_FALLING */
   }
   if (LL_EXTI_IsActiveRisingFlag_0_31(LL_EXTI_LINE_6) != RESET)
   {
     LL_EXTI_ClearRisingFlag_0_31(LL_EXTI_LINE_6);
     /* USER CODE BEGIN LL_EXTI_LINE_6_RISING */
-
+    power_good = true;  // TPS2116 切换到 5V_IN USB 供电
     /* USER CODE END LL_EXTI_LINE_6_RISING */
   }
   /* USER CODE BEGIN EXTI4_15_IRQn 1 */

@@ -28,7 +28,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "stdbool.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -49,6 +49,11 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
+bool touch1 = false;       // TOUCH1 触摸状态 (PA0), EXTI 中断置位
+bool touch2 = false;       // TOUCH2 触摸状态 (PA1), EXTI 中断置位
+bool power_good = false;   // TPS2116 电源状态 (PA6): true=USB_5V供电, false=电池供电
+bool beep_status = false;  // 蜂鸣器已响标记, 防止单次触摸时重复触发
+uint16_t sleep_counter = 0; // STOP 模式延时计数, 每 100ms 递增, >=10 进入低功耗
 
 /* USER CODE END PV */
 
@@ -106,6 +111,21 @@ int main(void)
   MX_WWDG_Init();
   MX_RTC_Init();
   /* USER CODE BEGIN 2 */
+  /*
+   * BQ25173 超级电容充电器引脚说明 (均低电平有效):
+   *   CE   - 充电使能:  LOW=使能充电,  HIGH=关断充电
+   *   STAT - 充电状态:  LOW=充电完成,  HIGH=充电中 (开漏, 外接 10K 上拉至 3V3)
+   *
+   * 上电后默认使能充电, 让超级电容尽快充满;
+   * 仅在锁驱动脉冲期间短暂关断充电器, 防止锁大电流影响充电回路.
+   */
+  // 初始化: 关闭蜂鸣器 PWM 输出和 TIM14 时钟以节省功耗
+  LL_TIM_OC_SetCompareCH1(TIM14, 0);
+  LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
+
+  // BQ25173 CE=LOW 使能充电, 上电后即开始给超级电容充电; 锁驱动保持关断
+  LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);
+  LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin);
 
   /* USER CODE END 2 */
 
@@ -116,6 +136,136 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    // ===================================================================
+    // 状态机: 根据双触摸传感器状态执行对应逻辑
+    //   - 双触摸: 蜂鸣确认 → 检测超级电容 → 脉冲开锁
+    //   - 单触摸: 短促警告蜂鸣
+    //   - 无触摸: 关闭外设, 累计空闲时间进入 STOP 低功耗
+    // ===================================================================
+
+    // 刷新 WWDG，超时 ~175ms，需要在每轮循环及长延时前刷新
+    LL_WWDG_SetCounter(WWDG, 64);
+
+    if (!touch1 && !touch2)
+    {
+      // --- 空闲态: 两个触摸传感器均未触发 ---
+      beep_status = false;
+      LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);  // 关 TIM14 时钟省电
+      LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin); // 关锁驱动
+      LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);       // CE=LOW, 使能超级电容充电
+    }
+    else if (touch1 && touch2)
+    {
+      // --- 解锁态: 两个触摸传感器同时触发 ---
+      sleep_counter = 0;  // 重置空闲计数
+      beep_status = false;
+
+      // 蜂鸣提示音: 750/1500 = 50% 占空比, 1kHz PWM
+      LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_TIM14);
+      LL_mDelay(2);  // 等待时钟稳定
+      LL_WWDG_SetCounter(WWDG, 64);  // 刷新 WWDG
+      LL_TIM_CC_EnableChannel(TIM14, LL_TIM_CHANNEL_CH1);
+      LL_TIM_EnableCounter(TIM14);
+
+      LL_TIM_OC_SetCompareCH1(TIM14, 750);
+      LL_mDelay(100);  // 鸣 100ms
+      LL_WWDG_SetCounter(WWDG, 64);
+      LL_TIM_OC_SetCompareCH1(TIM14, 0);
+      LL_mDelay(100);  // 停 100ms
+      LL_WWDG_SetCounter(WWDG, 64);
+      LL_TIM_OC_SetCompareCH1(TIM14, 750);
+      LL_mDelay(100);  // 鸣 100ms
+
+      // STAT=HIGH=充电中 (超级电容未就绪), 延长蜂鸣提示用户等待
+      if (LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin)
+      {
+        LL_WWDG_SetCounter(WWDG, 64);
+        LL_TIM_OC_SetCompareCH1(TIM14, 0);
+        LL_mDelay(100);
+        LL_WWDG_SetCounter(WWDG, 64);
+        LL_TIM_OC_SetCompareCH1(TIM14, 750);
+        LL_mDelay(100);
+      }
+
+      // 停止蜂鸣
+      LL_WWDG_SetCounter(WWDG, 64);
+      LL_TIM_OC_SetCompareCH1(TIM14, 0);
+      LL_TIM_CC_DisableChannel(TIM14, LL_TIM_CHANNEL_CH1);
+      LL_TIM_DisableCounter(TIM14);
+      LL_mDelay(100);
+      LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
+
+      // 保持确认: 等待 1 秒确认用户持续双触摸, 防止误触发
+      for (int i = 0; i < 10; i++)
+      {
+        LL_WWDG_SetCounter(WWDG, 64);  // 每 100ms 刷新 WWDG
+        if (!touch1 || !touch2)
+        {
+          touch1 = false;
+          touch2 = false;
+          break;  // 中途松手, 放弃解锁
+        }
+        LL_mDelay(100);
+      }
+
+      // STAT=LOW=充电完成 (超级电容就绪), 执行开锁
+      if (touch1 && touch2 && !(LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin))
+      {
+        touch1 = false;
+        touch2 = false;
+        LL_GPIO_SetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);   // CE=HIGH, 关断充电器, 防止锁脉冲影响充电回路
+        LL_mDelay(10);
+        LL_WWDG_SetCounter(WWDG, 64);                                    // 刷新 WWDG
+        LL_GPIO_SetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin); // 脉冲开锁
+        LL_mDelay(150);                                                   // 前半段 150ms
+        LL_WWDG_SetCounter(WWDG, 64);                                    // 刷新 WWDG
+        LL_mDelay(150);                                                   // 后半段 150ms, 合计 300ms
+        LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin); // 关断锁驱动
+        LL_mDelay(10);
+        LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);   // CE=LOW, 重新使能超级电容充电
+      }
+    }
+    else
+    {
+      // --- 警告态: 仅单个触摸触发 ---
+      sleep_counter = 0;
+      // STAT=LOW=充电完成 (超级电容就绪), 仅单触摸触发短促蜂鸣警告
+      if (!beep_status && !(LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin))
+      {
+        beep_status = true;
+        LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_TIM14);
+        LL_mDelay(2);
+        LL_WWDG_SetCounter(WWDG, 64);  // 刷新 WWDG
+        LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin);
+        LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);
+
+        LL_TIM_CC_EnableChannel(TIM14, LL_TIM_CHANNEL_CH1);
+        LL_TIM_EnableCounter(TIM14);
+        LL_TIM_OC_SetCompareCH1(TIM14, 750);
+        LL_mDelay(100);  // 短鸣 100ms
+        LL_TIM_OC_SetCompareCH1(TIM14, 0);
+        LL_TIM_CC_DisableChannel(TIM14, LL_TIM_CHANNEL_CH1);
+        LL_TIM_DisableCounter(TIM14);
+        LL_mDelay(100);
+        LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
+      }
+    }
+
+    // 主循环 100ms 节拍, 同时作为休眠倒计时
+    LL_mDelay(100);
+
+    // 空闲累计约 1 秒 (10 × 100ms) 后进入 STOP0 低功耗模式
+    // 任意 EXTI 事件 (触摸 / 电源切换 / RTC 闹钟) 可唤醒
+    // STM32C0 仅支持 STOP0, 唤醒后 HSI 自动恢复, 无需重配时钟
+    sleep_counter++;
+    if (sleep_counter >= 10)
+    {
+      sleep_counter = 0;
+      LL_PWR_SetPowerMode(LL_PWR_MODE_STOP0);              // 选择 STOP0 模式
+      LL_PWR_EnableFlashPowerDownInStop();                 // Flash 掉电以降低功耗
+      LL_LPM_EnableDeepSleep();                            // 深度睡眠 (STOP)
+      __WFI();  // 等待中断唤醒, 唤醒后从此处继续执行
+    }
   }
   /* USER CODE END 3 */
 }

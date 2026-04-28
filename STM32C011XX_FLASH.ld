@@ -7,7 +7,7 @@
 **  Author		: STM32CubeMX
 **
 **  Abstract    : Linker script for STM32C011F4Px series
-**                16Kbytes FLASH and 6Kbytes RAM
+**                32Kbytes FLASH and 6Kbytes RAM
 **
 **                Set heap size, stack size and stack location according
 **                to application requirements.
@@ -63,7 +63,7 @@ _Min_Stack_Size = 0x400; /* required amount of stack */
 MEMORY
 {
 RAM (xrw)      : ORIGIN = 0x20000000, LENGTH = 6K
-FLASH (rx)      : ORIGIN = 0x8000000, LENGTH = 16K
+FLASH (rx)      : ORIGIN = 0x8000000, LENGTH = 32K
 }
 
 /* Define output sections */

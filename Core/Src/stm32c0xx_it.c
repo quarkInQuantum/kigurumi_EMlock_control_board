@@ -60,6 +60,7 @@
 /* USER CODE BEGIN EV */
 extern bool touch1, touch2;
 extern bool power_good;  // TPS2116 电源状态: true=5V_IN供电, false=电池供电
+extern volatile bool rtc_alarm_fired; // RTC闹钟触发标记
 /* USER CODE END EV */
 
 /******************************************************************************/
@@ -148,7 +149,10 @@ void SysTick_Handler(void)
 void RTC_IRQHandler(void)
 {
   /* USER CODE BEGIN RTC_IRQn 0 */
-
+  if (LL_RTC_IsActiveFlag_ALRA(RTC)) {
+    LL_RTC_ClearFlag_ALRA(RTC);
+    rtc_alarm_fired = true;
+  }
   /* USER CODE END RTC_IRQn 0 */
   /* USER CODE BEGIN RTC_IRQn 1 */
 

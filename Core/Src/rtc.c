@@ -76,7 +76,7 @@ void MX_RTC_Init(void)
   RTC_AlarmStruct.AlarmTime.Hours = 0x0;
   RTC_AlarmStruct.AlarmTime.Minutes = 0x0;
   RTC_AlarmStruct.AlarmTime.Seconds = 0x0;
-  RTC_AlarmStruct.AlarmMask = LL_RTC_ALMA_MASK_NONE;
+  RTC_AlarmStruct.AlarmMask = LL_RTC_ALMA_MASK_ALL;  /* 初始禁用, 由main()动态设置 */
   RTC_AlarmStruct.AlarmDateWeekDaySel = LL_RTC_ALMA_DATEWEEKDAYSEL_DATE;
   RTC_AlarmStruct.AlarmDateWeekDay = 0x1;
   LL_RTC_ALMA_Init(RTC, LL_RTC_FORMAT_BCD, &RTC_AlarmStruct);

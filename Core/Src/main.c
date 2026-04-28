@@ -41,7 +41,13 @@ int OTA_RequestUpdate(void);
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
+#define DEBUG_FAST_IDLE  0   /* 置1: STOP→SLEEP, 8小时→1分钟 */
 
+#if DEBUG_FAST_IDLE
+#define IDLE_TIMEOUT_SEC   60
+#else
+#define IDLE_TIMEOUT_SEC   28800  /* 8小时 */
+#endif
 /* USER CODE END PD */
 
 /* Private macro -------------------------------------------------------------*/
@@ -58,17 +64,80 @@ bool power_good = false;   // TPS2116 电源状态 (PA6): true=USB_5V供电, fal
 bool beep_status = false;  // 蜂鸣器已响标记, 防止单次触摸时重复触发
 uint16_t sleep_counter = 0; // STOP 模式延时计数, 每 100ms 递增, >=10 进入低功耗
 uint8_t  ota_detect_state = 0; // "+++" 检测状态机: 0=空闲, 1-3=已收到n个'+'
+volatile bool rtc_alarm_fired = false; // RTC闹钟触发标记, ISR置位
+bool deep_sleep_active = false;  // 是否刚从深度休眠唤醒
 
 /* USER CODE END PV */
 
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
-
+static void rtc_set_alarm_delta(uint32_t delta_sec);
+static void buzzer_beep_times(int times);
+static bool locks_are_closed(void);
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+
+static uint8_t bcd2bin(uint8_t bcd) { return (bcd >> 4) * 10 + (bcd & 0x0F); }
+static uint8_t bin2bcd(uint8_t bin) { return ((bin / 10) << 4) | (bin % 10); }
+
+/* 设置RTC闹钟: 从当前时间起 delta_sec 秒后触发 */
+static void rtc_set_alarm_delta(uint32_t delta_sec)
+{
+    uint32_t tr = LL_RTC_TIME_Get(RTC);
+    uint8_t h_bcd = (tr >> 16) & 0x3FU;
+    uint8_t m_bcd = (tr >> 8) & 0x7FU;
+    uint8_t s_bcd = tr & 0x7FU;
+
+    uint32_t total = bcd2bin(h_bcd) * 3600
+                   + bcd2bin(m_bcd) * 60
+                   + bcd2bin(s_bcd)
+                   + delta_sec;
+    total %= 86400;
+
+    LL_RTC_ALMA_Disable(RTC);
+    LL_RTC_ALMA_SetHour(RTC, bin2bcd((total / 3600) % 24));
+    LL_RTC_ALMA_SetMinute(RTC, bin2bcd((total / 60) % 60));
+    LL_RTC_ALMA_SetSecond(RTC, bin2bcd(total % 60));
+    LL_RTC_ALMA_SetMask(RTC, LL_RTC_ALMA_MASK_NONE);
+    LL_RTC_ClearFlag_ALRA(RTC);
+    LL_RTC_EnableIT_ALRA(RTC);
+    LL_RTC_ALMA_Enable(RTC);
+}
+
+/* 蜂鸣器响 times 次, 每次100ms鸣/100ms停 */
+static void buzzer_beep_times(int times)
+{
+    LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_TIM14);
+    LL_mDelay(2);
+    LL_WWDG_SetCounter(WWDG, 64);
+    LL_TIM_CC_EnableChannel(TIM14, LL_TIM_CHANNEL_CH1);
+    LL_TIM_EnableCounter(TIM14);
+
+    for (int i = 0; i < times; i++) {
+        LL_TIM_OC_SetCompareCH1(TIM14, 750);
+        LL_mDelay(100);
+        LL_WWDG_SetCounter(WWDG, 64);
+        LL_TIM_OC_SetCompareCH1(TIM14, 0);
+        if (i < times - 1) {
+            LL_mDelay(100);
+            LL_WWDG_SetCounter(WWDG, 64);
+        }
+    }
+
+    LL_TIM_CC_DisableChannel(TIM14, LL_TIM_CHANNEL_CH1);
+    LL_TIM_DisableCounter(TIM14);
+    LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
+}
+
+/* 两个电磁锁是否均处于关闭状态(IO低电平) */
+static bool locks_are_closed(void)
+{
+    return !(LL_GPIO_ReadInputPort(LOCK_SW1_GPIO_Port) & LOCK_SW1_Pin)
+        && !(LL_GPIO_ReadInputPort(LOCK_SW2_GPIO_Port) & LOCK_SW2_Pin);
+}
 
 /* USER CODE END 0 */
 
@@ -131,6 +200,9 @@ int main(void)
   LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);
   LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin);
 
+  // 设置初始RTC闹钟
+  rtc_set_alarm_delta(IDLE_TIMEOUT_SEC);
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -149,6 +221,13 @@ int main(void)
 
     // 刷新 WWDG，超时 ~175ms，需要在每轮循环及长延时前刷新
     LL_WWDG_SetCounter(WWDG, 64);
+
+    // 空闲定时器重置条件: 触摸/锁打开/外部5V → 重设RTC闹钟
+    if (touch1 || touch2 || power_good || !locks_are_closed()) {
+        rtc_alarm_fired = false;
+        LL_RTC_ClearFlag_ALRA(RTC);
+        rtc_set_alarm_delta(IDLE_TIMEOUT_SEC);
+    }
 
     if (!touch1 && !touch2)
     {
@@ -281,10 +360,61 @@ int main(void)
     if (sleep_counter >= 10)
     {
       sleep_counter = 0;
-      LL_PWR_SetPowerMode(LL_PWR_MODE_STOP0);              // 选择 STOP0 模式
-      LL_PWR_EnableFlashPowerDownInStop();                 // Flash 掉电以降低功耗
-      LL_LPM_EnableDeepSleep();                            // 深度睡眠 (STOP)
-      __WFI();  // 等待中断唤醒, 唤醒后从此处继续执行
+
+      if (rtc_alarm_fired && !power_good && locks_are_closed() && !touch1 && !touch2)
+      {
+        // --- 深度休眠: 8小时无活动, 电池供电, 锁关闭 ---
+        deep_sleep_active = true;
+        // 关闭充电以节省功耗
+        LL_GPIO_SetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);
+        LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
+
+#if DEBUG_FAST_IDLE
+        LL_PWR_SetPowerMode(LL_PWR_MODE_SLEEP);
+        LL_LPM_EnableSleep();
+#else
+        LL_PWR_SetPowerMode(LL_PWR_MODE_STOP0);
+        LL_PWR_EnableFlashPowerDownInStop();
+        LL_LPM_EnableDeepSleep();
+#endif
+        LL_WWDG_SetCounter(WWDG, 64);
+        __WFI();  // 等待触摸EXTI唤醒
+
+        // 从深度休眠唤醒
+        deep_sleep_active = false;
+        touch1 = false;
+        touch2 = false;
+        rtc_alarm_fired = false;
+
+        // 重新使能充电
+        LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);
+        LL_mDelay(50);
+
+        // 等待超级电容充满
+        while (LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin) {
+          for (int i = 0; i < 10; i++) {
+            LL_WWDG_SetCounter(WWDG, 64);
+            LL_mDelay(100);
+          }
+        }
+
+        // 蜂鸣3次提示
+        buzzer_beep_times(3);
+        rtc_set_alarm_delta(IDLE_TIMEOUT_SEC);
+      }
+      else
+      {
+        // --- 常规低功耗: 1秒无触摸进入STOP ---
+#if DEBUG_FAST_IDLE
+        LL_PWR_SetPowerMode(LL_PWR_MODE_SLEEP);
+        LL_LPM_EnableSleep();
+#else
+        LL_PWR_SetPowerMode(LL_PWR_MODE_STOP0);
+        LL_PWR_EnableFlashPowerDownInStop();
+        LL_LPM_EnableDeepSleep();
+#endif
+        __WFI();  // 等待中断唤醒
+      }
     }
   }
   /* USER CODE END 3 */

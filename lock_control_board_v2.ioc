@@ -1,6 +1,7 @@
 #MicroXplorer Configuration settings - do not modify
-ADC1.IPParameters=NbrOfConversionFlag,master,SelectedChannel
+ADC1.IPParameters=NbrOfConversionFlag,master,SelectedChannel,SamplingTimeCommon1
 ADC1.NbrOfConversionFlag=0
+ADC1.SamplingTimeCommon1=ADC_SAMPLETIME_79CYCLES_5
 ADC1.SelectedChannel=ADC_CHANNEL_2
 ADC1.master=1
 CAD.formats=
@@ -202,10 +203,10 @@ PCC.Seq0.Step1.CPU_Frequency=0 Hz
 PCC.Seq0.Step1.Category=Measurements
 PCC.Seq0.Step1.DMIPS=0.0
 PCC.Seq0.Step1.Duration=0.9 ms
-PCC.Seq0.Step1.Frequency=32.768 kHz
+PCC.Seq0.Step1.Frequency=32 kHz
 PCC.Seq0.Step1.Memory=Flash-PowerDownSleep
 PCC.Seq0.Step1.Mode=STOP
-PCC.Seq0.Step1.Oscillator=LSE
+PCC.Seq0.Step1.Oscillator=LSI
 PCC.Seq0.Step1.Peripherals=GPIOA* GPIOC* RTC* USART1*
 PCC.Seq0.Step1.TaMax=104.99
 PCC.Seq0.Step1.User's_Consumption=0 mA

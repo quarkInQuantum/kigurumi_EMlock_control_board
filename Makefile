@@ -46,6 +46,9 @@ Core/Src/usart.c \
 Core/Src/wwdg.c \
 Core/Src/stm32c0xx_it.c \
 Core/Src/flash_if.c \
+bsp/bsp_buzzer.c \
+bsp/bsp_rtc_alarm.c \
+bsp/bsp_lock.c \
 Drivers/STM32C0xx_HAL_Driver/Src/stm32c0xx_ll_gpio.c \
 Drivers/STM32C0xx_HAL_Driver/Src/stm32c0xx_ll_exti.c \
 Drivers/STM32C0xx_HAL_Driver/Src/stm32c0xx_ll_adc.c \
@@ -131,6 +134,7 @@ AS_INCLUDES =
 # C includes
 C_INCLUDES =  \
 -ICore/Inc \
+-Ibsp \
 -IDrivers/STM32C0xx_HAL_Driver/Inc \
 -IDrivers/CMSIS/Device/ST/STM32C0xx/Include \
 -IDrivers/CMSIS/Include

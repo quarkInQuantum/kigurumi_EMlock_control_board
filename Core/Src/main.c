@@ -32,6 +32,10 @@
 
 /* OTA flash operations */
 int OTA_RequestUpdate(void);
+
+#include "bsp_buzzer.h"
+#include "bsp_rtc_alarm.h"
+#include "bsp_lock.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -72,73 +76,12 @@ bool deep_sleep_active = false;  // 是否刚从深度休眠唤醒
 /* Private function prototypes -----------------------------------------------*/
 void SystemClock_Config(void);
 /* USER CODE BEGIN PFP */
-static void rtc_set_alarm_delta(uint32_t delta_sec);
-static void buzzer_beep_times(int times);
-static bool locks_are_closed(void);
+/* (外设驱动已拆分至 bsp/ 目录) */
 /* USER CODE END PFP */
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
-static uint8_t bcd2bin(uint8_t bcd) { return (bcd >> 4) * 10 + (bcd & 0x0F); }
-static uint8_t bin2bcd(uint8_t bin) { return ((bin / 10) << 4) | (bin % 10); }
-
-/* 设置RTC闹钟: 从当前时间起 delta_sec 秒后触发 */
-static void rtc_set_alarm_delta(uint32_t delta_sec)
-{
-    uint32_t tr = LL_RTC_TIME_Get(RTC);
-    uint8_t h_bcd = (tr >> 16) & 0x3FU;
-    uint8_t m_bcd = (tr >> 8) & 0x7FU;
-    uint8_t s_bcd = tr & 0x7FU;
-
-    uint32_t total = bcd2bin(h_bcd) * 3600
-                   + bcd2bin(m_bcd) * 60
-                   + bcd2bin(s_bcd)
-                   + delta_sec;
-    total %= 86400;
-
-    LL_RTC_ALMA_Disable(RTC);
-    LL_RTC_ALMA_SetHour(RTC, bin2bcd((total / 3600) % 24));
-    LL_RTC_ALMA_SetMinute(RTC, bin2bcd((total / 60) % 60));
-    LL_RTC_ALMA_SetSecond(RTC, bin2bcd(total % 60));
-    LL_RTC_ALMA_SetMask(RTC, LL_RTC_ALMA_MASK_NONE);
-    LL_RTC_ClearFlag_ALRA(RTC);
-    LL_RTC_EnableIT_ALRA(RTC);
-    LL_RTC_ALMA_Enable(RTC);
-}
-
-/* 蜂鸣器响 times 次, 每次100ms鸣/100ms停 */
-static void buzzer_beep_times(int times)
-{
-    LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_TIM14);
-    LL_mDelay(2);
-    LL_WWDG_SetCounter(WWDG, 64);
-    LL_TIM_CC_EnableChannel(TIM14, LL_TIM_CHANNEL_CH1);
-    LL_TIM_EnableCounter(TIM14);
-
-    for (int i = 0; i < times; i++) {
-        LL_TIM_OC_SetCompareCH1(TIM14, 750);
-        LL_mDelay(100);
-        LL_WWDG_SetCounter(WWDG, 64);
-        LL_TIM_OC_SetCompareCH1(TIM14, 0);
-        if (i < times - 1) {
-            LL_mDelay(100);
-            LL_WWDG_SetCounter(WWDG, 64);
-        }
-    }
-
-    LL_TIM_CC_DisableChannel(TIM14, LL_TIM_CHANNEL_CH1);
-    LL_TIM_DisableCounter(TIM14);
-    LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
-}
-
-/* 两个电磁锁是否均处于关闭状态(IO低电平) */
-static bool locks_are_closed(void)
-{
-    return !(LL_GPIO_ReadInputPort(LOCK_SW1_GPIO_Port) & LOCK_SW1_Pin)
-        && !(LL_GPIO_ReadInputPort(LOCK_SW2_GPIO_Port) & LOCK_SW2_Pin);
-}
-
+/* (外设驱动已拆分至 bsp/ 目录) */
 /* USER CODE END 0 */
 
 /**
@@ -201,7 +144,7 @@ int main(void)
   LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin);
 
   // 设置初始RTC闹钟
-  rtc_set_alarm_delta(IDLE_TIMEOUT_SEC);
+  BSP_RTC_Alarm_SetDelta(IDLE_TIMEOUT_SEC);
 
   /* USER CODE END 2 */
 
@@ -223,10 +166,10 @@ int main(void)
     LL_WWDG_SetCounter(WWDG, 64);
 
     // 空闲定时器重置条件: 触摸/锁打开/外部5V → 重设RTC闹钟
-    if (touch1 || touch2 || power_good || !locks_are_closed()) {
+    if (touch1 || touch2 || power_good || !BSP_Lock_AllClosed()) {
         rtc_alarm_fired = false;
         LL_RTC_ClearFlag_ALRA(RTC);
-        rtc_set_alarm_delta(IDLE_TIMEOUT_SEC);
+        BSP_RTC_Alarm_SetDelta(IDLE_TIMEOUT_SEC);
     }
 
     if (!touch1 && !touch2)
@@ -361,7 +304,7 @@ int main(void)
     {
       sleep_counter = 0;
 
-      if (rtc_alarm_fired && !power_good && locks_are_closed() && !touch1 && !touch2)
+      if (rtc_alarm_fired && !power_good && BSP_Lock_AllClosed() && !touch1 && !touch2)
       {
         // --- 深度休眠: 8小时无活动, 电池供电, 锁关闭 ---
         deep_sleep_active = true;
@@ -399,8 +342,8 @@ int main(void)
         }
 
         // 蜂鸣3次提示
-        buzzer_beep_times(3);
-        rtc_set_alarm_delta(IDLE_TIMEOUT_SEC);
+        BSP_Buzzer_BeepTimes(3);
+        BSP_RTC_Alarm_SetDelta(IDLE_TIMEOUT_SEC);
       }
       else
       {

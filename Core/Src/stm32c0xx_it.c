@@ -58,8 +58,8 @@
 /* External variables --------------------------------------------------------*/
 
 /* USER CODE BEGIN EV */
-extern bool touch1, touch2;
-extern bool power_good;  // TPS2116 电源状态: true=5V_IN供电, false=电池供电
+extern volatile bool touch1, touch2;
+extern volatile bool power_good;  // TPS2116 电源状态: true=5V_IN供电, false=电池供电
 extern volatile bool rtc_alarm_fired; // RTC闹钟触发标记
 /* USER CODE END EV */
 

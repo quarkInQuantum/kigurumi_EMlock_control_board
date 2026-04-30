@@ -19,12 +19,27 @@ void BSP_RTC_Alarm_SetDelta(uint32_t delta_sec)
                    + delta_sec;
     total %= 86400;
 
+    /*
+     * RTC闹钟寄存器受写保护控制:
+     * 先关闭写保护并等待 ALRAWF, 再更新时分秒; 日期屏蔽后可正确跨午夜触发
+     */
+    LL_RTC_DisableWriteProtection(RTC);
     LL_RTC_ALMA_Disable(RTC);
+
+    uint32_t timeout = 100000U;
+    while (LL_RTC_IsActiveFlag_ALRAW(RTC) == 0U) {
+        if (timeout-- == 0U) {
+            LL_RTC_EnableWriteProtection(RTC);
+            return;
+        }
+    }
+
     LL_RTC_ALMA_SetHour(RTC, bin2bcd((total / 3600) % 24));
     LL_RTC_ALMA_SetMinute(RTC, bin2bcd((total / 60) % 60));
     LL_RTC_ALMA_SetSecond(RTC, bin2bcd(total % 60));
-    LL_RTC_ALMA_SetMask(RTC, LL_RTC_ALMA_MASK_NONE);
+    LL_RTC_ALMA_SetMask(RTC, LL_RTC_ALMA_MASK_DATEWEEKDAY);
     LL_RTC_ClearFlag_ALRA(RTC);
     LL_RTC_EnableIT_ALRA(RTC);
     LL_RTC_ALMA_Enable(RTC);
+    LL_RTC_EnableWriteProtection(RTC);
 }

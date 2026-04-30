@@ -180,34 +180,41 @@ static uint16_t crc16_ccitt(const uint8_t *data, uint32_t len)
 /* ------------------------------------------------------------------ */
 /* software CRC32 for firmware image verification                       */
 /* ------------------------------------------------------------------ */
-static uint32_t crc32_val(const uint8_t *data, uint32_t len)
+static uint32_t crc32_update(uint32_t crc, const uint8_t *data, uint32_t len)
 {
-    uint32_t crc = 0xFFFFFFFFU;
     while (len--) {
         crc ^= (uint32_t)(*data++);
         for (int i = 0; i < 8; i++)
             crc = (crc & 1U) ? (crc >> 1) ^ 0xEDB88320U : (crc >> 1);
     }
-    return ~crc;
+    return crc;
+}
+
+static uint32_t crc32_val(const uint8_t *data, uint32_t len)
+{
+    return ~crc32_update(0xFFFFFFFFU, data, len);
 }
 
 /* ------------------------------------------------------------------ */
-/* Config area helpers                                                  */
+/* Config helpers: write to Config_B (page 15, tail of App_B)          */
 /* ------------------------------------------------------------------ */
-static bool config_write(const OTA_Config *cfg)
+static bool config_write_b(const OTA_Config *cfg)
 {
-    if (Flash_ErasePage(OTA_CONFIG_PAGE) != FLASH_OK) return false;
+    if (Flash_ErasePage(CONFIG_B_PAGE) != FLASH_OK) return false;
 
-    /* write all words first, then magic last */
-    const volatile uint32_t *words = (const volatile uint32_t *)cfg;
-    uint32_t addr = OTA_CONFIG_ADDR;
+    uint32_t addr = CONFIG_B_ADDR;
 
-    /* skip magic (offset 0), write all other fields */
-    for (uint32_t i = 4; i < sizeof(OTA_Config); i += 4) {
-        if (Flash_ProgramWord(addr + i, words[i / 4]) != FLASH_OK) return false;
-    }
-    /* write magic last as commit */
-    if (Flash_ProgramWord(addr, cfg->magic) != FLASH_OK) return false;
+    /* double-word 1 @ addr+8: {app_b_crc, app_b_size} */
+    if (Flash_ProgramDoubleWord(addr + 8U, cfg->app_b_crc, cfg->app_b_size) != FLASH_OK)
+        return false;
+
+    /* double-word 2 @ addr+16: {copy_page_index, 0xFFFFFFFF} */
+    if (Flash_ProgramDoubleWord(addr + 16U, cfg->copy_page_index, 0xFFFFFFFFU) != FLASH_OK)
+        return false;
+
+    /* double-word 3 @ addr+0: {magic, state} -- atomic commit */
+    if (Flash_ProgramDoubleWord(addr, cfg->magic, cfg->state) != FLASH_OK)
+        return false;
 
     return true;
 }
@@ -267,7 +274,8 @@ static bool xmodem_receive(uint32_t *out_size, uint32_t *out_crc)
     uint32_t crc_acc = 0xFFFFFFFFU;
     bool     done    = false;
 
-    for (uint32_t p = 9; p < 15; p++) {
+    /* erase App_B: pages 9-15 (7 pages, 14KB) */
+    for (uint32_t p = 9U; p < 16U; p++) {
         if (Flash_ErasePage(p) != FLASH_OK) return false;
     }
 
@@ -275,13 +283,13 @@ static bool xmodem_receive(uint32_t *out_size, uint32_t *out_crc)
 
     while (!done) {
         int c;
-        uint32_t deadline = 0;
+        uint32_t elapsed = 0;
         do {
             c = uart_getc_timeout(1);
-            if (c < 0 && ++deadline >= (uint32_t)X_TIMEOUT_MS) {
+            if (c < 0 && ++elapsed >= (uint32_t)X_TIMEOUT_MS) {
                 if (retry++ >= X_RETRY_MAX) return false;
                 uart_putc(X_CRC_REQ);
-                deadline = 0;
+                elapsed = 0;
             }
         } while (c < 0);
 
@@ -308,8 +316,8 @@ static bool xmodem_receive(uint32_t *out_size, uint32_t *out_crc)
             int crc_hi = uart_getc_timeout(100);
             int crc_lo = uart_getc_timeout(100);
             uint16_t recv_crc = (uint16_t)(
-                (((crc_hi > 0 ? (uint8_t)crc_hi : 0) << 8) |
-                 (crc_lo > 0 ? (uint8_t)crc_lo : 0)));
+                (((crc_hi >= 0 ? (uint8_t)crc_hi : 0) << 8) |
+                 (crc_lo >= 0 ? (uint8_t)crc_lo : 0)));
 
             uint16_t calc_crc = crc16_ccitt(xbuf, pkt_size);
 
@@ -324,22 +332,22 @@ static bool xmodem_receive(uint32_t *out_size, uint32_t *out_crc)
                 break;
             }
 
-            /* write to App_B */
+            /* write to App_B with double-word programming + bounds check */
             uint32_t fa = APP_B_ADDR + written;
-            for (uint32_t i = 0; i < pkt_size; i += 4) {
-                uint32_t w = ((uint32_t)xbuf[i]) | ((uint32_t)xbuf[i+1] << 8) |
-                             ((uint32_t)xbuf[i+2] << 16) | ((uint32_t)xbuf[i+3] << 24);
+            uint32_t limit = APP_B_ADDR + APP_MAX_SIZE;
+            for (uint32_t i = 0; i < pkt_size; i += 8) {
+                if (fa + i + 8U > limit) break;
+                uint32_t w0 = ((uint32_t)xbuf[i])   | ((uint32_t)xbuf[i+1] << 8) |
+                              ((uint32_t)xbuf[i+2] << 16) | ((uint32_t)xbuf[i+3] << 24);
+                uint32_t w1 = ((uint32_t)xbuf[i+4]) | ((uint32_t)xbuf[i+5] << 8) |
+                              ((uint32_t)xbuf[i+6] << 16) | ((uint32_t)xbuf[i+7] << 24);
                 __disable_irq();
-                int r = Flash_ProgramWord(fa + i, w);
+                int r = Flash_ProgramDoubleWord(fa + i, w0, w1);
                 __enable_irq();
                 if (r != FLASH_OK) return false;
             }
 
-            for (uint32_t i = 0; i < pkt_size; i++) {
-                crc_acc ^= xbuf[i];
-                for (int j = 0; j < 8; j++)
-                    crc_acc = (crc_acc & 1U) ? (crc_acc >> 1) ^ 0xEDB88320U : (crc_acc >> 1);
-            }
+            crc_acc = crc32_update(crc_acc, xbuf, pkt_size);
 
             written += pkt_size;
             seq++;
@@ -370,19 +378,27 @@ static bool copy_app_b_to_a(uint32_t size, uint32_t expected_crc)
             .app_b_crc = expected_crc, .app_b_size = size,
             .copy_page_index = p,
         };
-        config_write(&cfg);
+        config_write_b(&cfg);
 
         const uint8_t *src = (const uint8_t *)(APP_B_ADDR + p * FLASH_PAGE_SIZE);
         for (uint32_t i = 0; i < FLASH_PAGE_SIZE; i++) page_buf[i] = src[i];
 
         __disable_irq();
-        if (Flash_ErasePage(APP_PAGE_OFFSET + p) != FLASH_OK) { __enable_irq(); return false; }
+        if (Flash_ErasePage(APP_PAGE_OFFSET + p) != FLASH_OK) {
+            __enable_irq();
+            return false;
+        }
 
         uint32_t tgt = APP_A_ADDR + p * FLASH_PAGE_SIZE;
-        for (uint32_t i = 0; i < FLASH_PAGE_SIZE; i += 4) {
-            uint32_t w = ((uint32_t)page_buf[i]) | ((uint32_t)page_buf[i+1] << 8) |
-                         ((uint32_t)page_buf[i+2] << 16) | ((uint32_t)page_buf[i+3] << 24);
-            if (Flash_ProgramWord(tgt + i, w) != FLASH_OK) { __enable_irq(); return false; }
+        for (uint32_t i = 0; i < FLASH_PAGE_SIZE; i += 8) {
+            uint32_t w0 = ((uint32_t)page_buf[i])   | ((uint32_t)page_buf[i+1] << 8) |
+                          ((uint32_t)page_buf[i+2] << 16) | ((uint32_t)page_buf[i+3] << 24);
+            uint32_t w1 = ((uint32_t)page_buf[i+4]) | ((uint32_t)page_buf[i+5] << 8) |
+                          ((uint32_t)page_buf[i+6] << 16) | ((uint32_t)page_buf[i+7] << 24);
+            if (Flash_ProgramDoubleWord(tgt + i, w0, w1) != FLASH_OK) {
+                __enable_irq();
+                return false;
+            }
         }
         __enable_irq();
     }
@@ -399,12 +415,18 @@ int main(void)
     GPIO_Init();
     USART1_Init_2M();
 
-    const volatile OTA_Config *cfg = OTA_GetConfig();
+    /* dual config: prefer Config_B, fall back to Config_A */
+    const volatile OTA_Config *cfg = (const volatile OTA_Config *)CONFIG_B_ADDR;
     bool cfg_valid = OTA_ConfigIsValid(cfg);
+    if (!cfg_valid) {
+        cfg = (const volatile OTA_Config *)CONFIG_A_ADDR;
+        cfg_valid = OTA_ConfigIsValid(cfg);
+    }
     OTA_State state = cfg_valid ? (OTA_State)cfg->state : OTA_STATE_IDLE;
 
     /* --- COPY_IN_PROGRESS: resume --- */
     if (cfg_valid && state == OTA_STATE_COPY_IN_PROG) {
+        bool ok = true;
         uint32_t pages = (cfg->app_b_size + FLASH_PAGE_SIZE - 1U) / FLASH_PAGE_SIZE;
         for (uint32_t p = cfg->copy_page_index; p < pages; p++) {
             OTA_Config prog = {
@@ -412,22 +434,36 @@ int main(void)
                 .app_b_crc = cfg->app_b_crc, .app_b_size = cfg->app_b_size,
                 .copy_page_index = p,
             };
-            config_write(&prog);
+            config_write_b(&prog);
+
             const uint8_t *src = (const uint8_t *)(APP_B_ADDR + p * FLASH_PAGE_SIZE);
             for (uint32_t i = 0; i < FLASH_PAGE_SIZE; i++) page_buf[i] = src[i];
+
             __disable_irq();
-            if (Flash_ErasePage(APP_PAGE_OFFSET + p) != FLASH_OK) { __enable_irq(); break; }
+            if (Flash_ErasePage(APP_PAGE_OFFSET + p) != FLASH_OK) {
+                __enable_irq();
+                ok = false;
+                break;
+            }
+
             uint32_t tgt = APP_A_ADDR + p * FLASH_PAGE_SIZE;
-            for (uint32_t i = 0; i < FLASH_PAGE_SIZE; i += 4) {
-                uint32_t w = ((uint32_t)page_buf[i]) | ((uint32_t)page_buf[i+1] << 8) |
-                             ((uint32_t)page_buf[i+2] << 16) | ((uint32_t)page_buf[i+3] << 24);
-                if (Flash_ProgramWord(tgt + i, w) != FLASH_OK) { __enable_irq(); break; }
+            bool prog_fail = false;
+            for (uint32_t i = 0; i < FLASH_PAGE_SIZE; i += 8) {
+                uint32_t w0 = ((uint32_t)page_buf[i])   | ((uint32_t)page_buf[i+1] << 8) |
+                              ((uint32_t)page_buf[i+2] << 16) | ((uint32_t)page_buf[i+3] << 24);
+                uint32_t w1 = ((uint32_t)page_buf[i+4]) | ((uint32_t)page_buf[i+5] << 8) |
+                              ((uint32_t)page_buf[i+6] << 16) | ((uint32_t)page_buf[i+7] << 24);
+                if (Flash_ProgramDoubleWord(tgt + i, w0, w1) != FLASH_OK) {
+                    prog_fail = true;
+                    break;
+                }
             }
             __enable_irq();
+            if (prog_fail) { ok = false; break; }
         }
-        if (crc32_val((const uint8_t *)APP_A_ADDR, cfg->app_b_size) == cfg->app_b_crc) {
+        if (ok && crc32_val((const uint8_t *)APP_A_ADDR, cfg->app_b_size) == cfg->app_b_crc) {
             OTA_Config d = { .magic = OTA_MAGIC, .state = OTA_STATE_IDLE };
-            config_write(&d);
+            config_write_b(&d);
             jump_to_app(APP_A_ADDR);
         }
     }
@@ -436,7 +472,7 @@ int main(void)
     if (cfg_valid && state == OTA_STATE_DOWNLOAD_DONE) {
         if (copy_app_b_to_a(cfg->app_b_size, cfg->app_b_crc)) {
             OTA_Config d = { .magic = OTA_MAGIC, .state = OTA_STATE_IDLE };
-            config_write(&d);
+            config_write_b(&d);
             jump_to_app(APP_A_ADDR);
         }
     }
@@ -450,16 +486,16 @@ int main(void)
                     .magic = OTA_MAGIC, .state = OTA_STATE_DOWNLOAD_DONE,
                     .app_b_crc = crc, .app_b_size = sz,
                 };
-                config_write(&d);
+                config_write_b(&d);
                 if (copy_app_b_to_a(sz, crc)) {
                     OTA_Config idl = { .magic = OTA_MAGIC, .state = OTA_STATE_IDLE };
-                    config_write(&idl);
+                    config_write_b(&idl);
                     jump_to_app(APP_A_ADDR);
                 }
             }
         }
         OTA_Config clr = { .magic = OTA_MAGIC, .state = OTA_STATE_IDLE };
-        config_write(&clr);
+        config_write_b(&clr);
     }
 
     /* --- IDLE / fallback --- */
@@ -471,7 +507,7 @@ int main(void)
         if (xmodem_receive(&sz, &crc) && sz > 0) {
             if (copy_app_b_to_a(sz, crc)) {
                 OTA_Config idl = { .magic = OTA_MAGIC, .state = OTA_STATE_IDLE };
-                config_write(&idl);
+                config_write_b(&idl);
                 jump_to_app(APP_A_ADDR);
             }
         }

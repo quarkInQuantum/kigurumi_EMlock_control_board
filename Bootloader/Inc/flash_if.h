@@ -15,6 +15,6 @@
 int Flash_Unlock(void) __attribute__((section(".RamFunc")));
 int Flash_Lock(void) __attribute__((section(".RamFunc")));
 int Flash_ErasePage(uint32_t page_num) __attribute__((section(".RamFunc")));
-int Flash_ProgramWord(uint32_t addr, uint32_t data) __attribute__((section(".RamFunc")));
+int Flash_ProgramDoubleWord(uint32_t addr, uint32_t data0, uint32_t data1) __attribute__((section(".RamFunc")));
 
 #endif

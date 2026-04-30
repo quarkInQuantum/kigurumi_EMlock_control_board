@@ -7,6 +7,11 @@
 #define FLASH_OK             0
 #define FLASH_ERR_TIMEOUT    4
 
+#define OTA_MAGIC            0x4F544143UL
+#define OTA_STATE_OTA_REQUEST 1U
+#define CONFIG_B_ADDR        0x08007F00UL
+#define CONFIG_B_PAGE        15U
+
 __attribute__((section(".RamFunc")))
 static int Flash_Unlock(void)
 {
@@ -53,7 +58,7 @@ int Flash_ErasePage(uint32_t page_num)
 }
 
 __attribute__((section(".RamFunc")))
-int Flash_ProgramWord(uint32_t addr, uint32_t data)
+static int Flash_ProgramDoubleWord(uint32_t addr, uint32_t data0, uint32_t data1)
 {
     int ret = FLASH_OK;
     volatile uint32_t to = 100000U;
@@ -67,7 +72,8 @@ int Flash_ProgramWord(uint32_t addr, uint32_t data)
     FLASH->CR &= ~(FLASH_CR_PER | FLASH_CR_PG | FLASH_CR_MER1);
     FLASH->CR |= FLASH_CR_PG;
 
-    *(volatile uint32_t *)addr = data;
+    *(volatile uint32_t *)(addr)      = data0;
+    *(volatile uint32_t *)(addr + 4U) = data1;
 
     to = 100000U;
     while ((FLASH->SR & FLASH_SR_BSY1) != 0U) { if (--to == 0U) { ret = FLASH_ERR_TIMEOUT; break; } }
@@ -76,40 +82,34 @@ int Flash_ProgramWord(uint32_t addr, uint32_t data)
     if ((FLASH->SR & FLASH_SR_WRPERR)  != 0U) ret = 2;
     if ((FLASH->SR & FLASH_SR_PGAERR)  != 0U) ret = 3;
 
-    if (ret == FLASH_OK && *(volatile uint32_t *)addr != data) ret = 1;
+    if (ret == FLASH_OK && *(volatile uint32_t *)addr != data0) ret = 1;
 
     FLASH->CR &= ~FLASH_CR_PG;
     Flash_Lock();
     return ret;
 }
 
-/* OTA request: write config to trigger bootloader OTA mode */
+/* OTA request: write OTA_REQUEST to Config_B */
 int OTA_RequestUpdate(void)
 {
     __disable_irq();
 
     /* erase config page */
-    if (Flash_ErasePage(15) != FLASH_OK) {
+    if (Flash_ErasePage(CONFIG_B_PAGE) != FLASH_OK) {
         __enable_irq();
         return -1;
     }
 
-    /* write magic (last, serves as commit) */
-    const uint32_t words[] = {
-        0xFFFFFFFFU,  /* magic placeholder, written last */
-        1,            /* state = OTA_REQUEST */
-        0, 0, 0       /* crc, size, copy_index = 0 */
-    };
-    uint32_t addr = 0x08007F00UL;
+    uint32_t addr = CONFIG_B_ADDR;
 
-    for (int i = 1; i < 5; i++) {
-        if (Flash_ProgramWord(addr + i * 4, words[i]) != FLASH_OK) {
-            __enable_irq();
-            return -1;
-        }
+    /* double-word 1 @ addr+8: {0, 0} (crc/size placeholders) */
+    if (Flash_ProgramDoubleWord(addr + 8U, 0U, 0U) != FLASH_OK) {
+        __enable_irq();
+        return -1;
     }
-    /* write magic */
-    if (Flash_ProgramWord(addr, 0x4F544143UL) != FLASH_OK) {
+
+    /* double-word 2 @ addr+0: {OTA_MAGIC, OTA_STATE_OTA_REQUEST} -- atomic commit */
+    if (Flash_ProgramDoubleWord(addr, OTA_MAGIC, OTA_STATE_OTA_REQUEST) != FLASH_OK) {
         __enable_irq();
         return -1;
     }

@@ -80,8 +80,14 @@ void MX_RTC_Init(void)
   RTC_AlarmStruct.AlarmDateWeekDaySel = LL_RTC_ALMA_DATEWEEKDAYSEL_DATE;
   RTC_AlarmStruct.AlarmDateWeekDay = 0x1;
   LL_RTC_ALMA_Init(RTC, LL_RTC_FORMAT_BCD, &RTC_AlarmStruct);
+  /*
+   * ALRAIE/RTC输出配置位受写保护控制:
+   * LL_RTC_ALMA_Init() 会恢复写保护, 这里单独解锁后再使能闹钟中断
+   */
+  LL_RTC_DisableWriteProtection(RTC);
   LL_RTC_EnableIT_ALRA(RTC);
   LL_RTC_DisableAlarmPullUp(RTC);
+  LL_RTC_EnableWriteProtection(RTC);
   /* USER CODE BEGIN RTC_Init 2 */
 
   /* USER CODE END RTC_Init 2 */

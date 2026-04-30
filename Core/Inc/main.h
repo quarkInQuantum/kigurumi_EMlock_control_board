@@ -108,6 +108,8 @@ void Error_Handler(void);
 #endif
 
 /* USER CODE BEGIN Private defines */
+/* WWDG: PCLK=1.5MHz, 分频128, counter=0x42时超时约1.05s */
+#define APP_WWDG_RELOAD_COUNTER  0x42U
 
 /* USER CODE END Private defines */
 

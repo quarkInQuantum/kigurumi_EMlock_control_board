@@ -59,7 +59,7 @@ int Flash_ErasePage(uint32_t page_num)
 }
 
 __attribute__((section(".RamFunc")))
-int Flash_ProgramWord(uint32_t addr, uint32_t data)
+int Flash_ProgramDoubleWord(uint32_t addr, uint32_t data0, uint32_t data1)
 {
     int ret = FLASH_OK;
     volatile uint32_t timeout;
@@ -77,7 +77,8 @@ int Flash_ProgramWord(uint32_t addr, uint32_t data)
     FLASH->CR &= ~(FLASH_CR_PER | FLASH_CR_PG | FLASH_CR_MER1);
     FLASH->CR |= FLASH_CR_PG;
 
-    *(volatile uint32_t *)addr = data;
+    *(volatile uint32_t *)(addr)      = data0;
+    *(volatile uint32_t *)(addr + 4U) = data1;
 
     timeout = 100000U;
     while ((FLASH->SR & FLASH_SR_BSY1) != 0U) {
@@ -88,7 +89,7 @@ int Flash_ProgramWord(uint32_t addr, uint32_t data)
     if ((FLASH->SR & FLASH_SR_WRPERR)  != 0U) ret = FLASH_ERR_WRP;
     if ((FLASH->SR & FLASH_SR_PGAERR)  != 0U) ret = FLASH_ERR_PGA;
 
-    if (ret == FLASH_OK && *(volatile uint32_t *)addr != data) {
+    if (ret == FLASH_OK && *(volatile uint32_t *)addr != data0) {
         ret = FLASH_ERR_PROG;
     }
 

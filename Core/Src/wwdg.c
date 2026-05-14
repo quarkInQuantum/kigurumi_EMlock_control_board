@@ -47,7 +47,9 @@ void MX_WWDG_Init(void)
   LL_WWDG_SetPrescaler(WWDG, LL_WWDG_PRESCALER_128);
   LL_WWDG_SetWindow(WWDG, 0x7FU);
   LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
+#if !DEBUG_FAST_IDLE
   LL_WWDG_Enable(WWDG);
+#endif
   /* USER CODE BEGIN WWDG_Init 2 */
 
   /* USER CODE END WWDG_Init 2 */

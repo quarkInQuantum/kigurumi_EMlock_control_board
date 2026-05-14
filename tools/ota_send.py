@@ -74,10 +74,13 @@ def send_firmware(port: str, fw_path: str, baud: int = 2000000,
         print(f"Error opening serial port: {e}")
         return False
 
-    # wait for bootloader to be ready (send '+++' to trigger OTA)
-    print("Sending OTA trigger '+++'...")
-    ser.write(b'+++')
-    time.sleep(1.0)
+    # send multiple rounds of "+++" to ensure the device sees it
+    # even if it briefly enters low-power mode between rounds
+    print("Sending OTA trigger '+++' (3 rounds)...")
+    for n in range(3):
+        ser.write(b'+++')
+        time.sleep(0.25)
+    time.sleep(0.5)
 
     # flush input buffer
     ser.reset_input_buffer()

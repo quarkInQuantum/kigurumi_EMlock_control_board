@@ -268,11 +268,13 @@ static void jump_to_app(uint32_t app_addr)
 /* ------------------------------------------------------------------ */
 static bool xmodem_receive(uint32_t *out_size, uint32_t *out_crc)
 {
-    int      retry   = 0;
-    uint8_t  seq     = 1;
-    uint32_t written = 0;
-    uint32_t crc_acc = 0xFFFFFFFFU;
-    bool     done    = false;
+    int      hs_retry = 0;   /* initial handshake retries */
+    int      retry    = 0;   /* per-packet NAK retries */
+    bool     hs_done  = false;
+    uint8_t  seq      = 1;
+    uint32_t written  = 0;
+    uint32_t crc_acc  = 0xFFFFFFFFU;
+    bool     done     = false;
 
     /* erase App_B: pages 9-15 (7 pages, 14KB) */
     for (uint32_t p = 9U; p < 16U; p++) {
@@ -287,8 +289,13 @@ static bool xmodem_receive(uint32_t *out_size, uint32_t *out_crc)
         do {
             c = uart_getc_timeout(1);
             if (c < 0 && ++elapsed >= (uint32_t)X_TIMEOUT_MS) {
-                if (retry++ >= X_RETRY_MAX) return false;
-                uart_putc(X_CRC_REQ);
+                if (!hs_done) {
+                    if (hs_retry++ >= X_RETRY_MAX) return false;
+                    uart_putc(X_CRC_REQ);
+                } else {
+                    if (retry++ >= X_RETRY_MAX) return false;
+                    uart_putc(X_NAK);
+                }
                 elapsed = 0;
             }
         } while (c < 0);
@@ -304,6 +311,8 @@ static bool xmodem_receive(uint32_t *out_size, uint32_t *out_crc)
             return false;
         case X_SOH:
         case X_STX: {
+            hs_done = true;  /* handshake complete, switch to packet retries */
+            retry   = 0;
             uint32_t pkt_size = (c == X_STX) ? X_PKT_1K : X_PKT_128;
             uint8_t  blk      = (uint8_t)uart_getc_timeout(100);
             uint8_t  blk_inv  = (uint8_t)uart_getc_timeout(100);

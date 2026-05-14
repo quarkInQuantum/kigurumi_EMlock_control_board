@@ -32,6 +32,7 @@
 
 /* OTA flash operations */
 int OTA_RequestUpdate(void);
+int OTA_ConfigInit(void);
 
 #include "bsp_buzzer.h"
 #include "bsp_rtc_alarm.h"
@@ -45,7 +46,6 @@ int OTA_RequestUpdate(void);
 
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
-#define DEBUG_FAST_IDLE  0   /* 置1: STOP→SLEEP, 8小时→1分钟 */
 
 #if DEBUG_FAST_IDLE
 #define IDLE_TIMEOUT_SEC   60
@@ -84,16 +84,17 @@ void SystemClock_Config(void);
 /* BQ25173 STAT=LOW 表示充电完成; 连续确认可避开故障闪烁低电平窗口 */
 static bool BQ25173_IsChargeDoneStable(void)
 {
-  for (int i = 0; i < 12; i++)
-  {
-    LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
-    if (LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin)
-    {
-      return false;
-    }
-    LL_mDelay(100);
-  }
-  return true;
+    return !(LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin);
+//   for (int i = 0; i < 12; i++)
+//   {
+//     LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
+//     if (LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin)
+//     {
+//       return false;
+//     }
+//     LL_mDelay(100);
+//   }
+//   return true;
 }
 /* USER CODE END 0 */
 
@@ -164,6 +165,9 @@ int main(void)
   // 设置初始RTC闹钟
   BSP_RTC_Alarm_SetDelta(IDLE_TIMEOUT_SEC);
 
+  // 首次上电初始化OTA配置区 (bootloader需要有效Config_B来识别IDLE态)
+  OTA_ConfigInit();
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -199,8 +203,10 @@ int main(void)
       LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);       // CE=LOW, 使能超级电容充电
 
       // 串口OTA检测: 收到 "+++" 序列则进入OTA模式
+      // 任何串口活动均重置休眠计数器, 延长OTA触发窗口
       if ((USART1->ISR & USART_ISR_RXNE_RXFNE) != 0U) {
         uint8_t ch = (uint8_t)(USART1->RDR & 0xFFU);
+        sleep_counter = 0;  /* 有串口活动, 保持唤醒以接收完整OTA序列 */
         if (ch == '+') {
           ota_detect_state++;
           if (ota_detect_state >= 3) {
@@ -331,7 +337,6 @@ int main(void)
         LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
 
 #if DEBUG_FAST_IDLE
-        LL_PWR_SetPowerMode(LL_PWR_MODE_SLEEP);
         LL_LPM_EnableSleep();
 #else
         LL_PWR_SetPowerMode(LL_PWR_MODE_STOP0);
@@ -367,7 +372,6 @@ int main(void)
       {
         // --- 常规低功耗: 1秒无触摸进入STOP ---
 #if DEBUG_FAST_IDLE
-        LL_PWR_SetPowerMode(LL_PWR_MODE_SLEEP);
         LL_LPM_EnableSleep();
 #else
         LL_PWR_SetPowerMode(LL_PWR_MODE_STOP0);

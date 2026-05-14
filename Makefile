@@ -45,7 +45,6 @@ Core/Src/tim.c \
 Core/Src/usart.c \
 Core/Src/wwdg.c \
 Core/Src/stm32c0xx_it.c \
-Core/Src/flash_if.c \
 bsp/bsp_buzzer.c \
 bsp/bsp_rtc_alarm.c \
 bsp/bsp_lock.c \
@@ -158,7 +157,7 @@ CFLAGS += -MMD -MP -MF"$(@:%.o=%.d)"
 # LDFLAGS
 #######################################
 # link script
-LDSCRIPT = STM32C011XX_APP.ld
+LDSCRIPT = STM32C011XX_FLASH.ld
 
 # libraries
 LIBS = -lc -lm -lnosys 

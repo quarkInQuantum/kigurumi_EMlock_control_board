@@ -30,10 +30,6 @@
 /* USER CODE BEGIN Includes */
 #include "stdbool.h"
 
-/* OTA flash operations */
-int OTA_RequestUpdate(void);
-int OTA_ConfigInit(void);
-
 #include "bsp_buzzer.h"
 #include "bsp_rtc_alarm.h"
 #include "bsp_lock.h"
@@ -67,7 +63,6 @@ volatile bool touch2 = false;       // TOUCH2 触摸状态 (PA1), EXTI 中断置
 volatile bool power_good = false;   // TPS2116 电源状态 (PA6): true=USB_5V供电, false=电池供电
 bool beep_status = false;  // 蜂鸣器已响标记, 防止单次触摸时重复触发
 uint16_t sleep_counter = 0; // STOP 模式延时计数, 每 100ms 递增, >=10 进入低功耗
-uint8_t  ota_detect_state = 0; // "+++" 检测状态机: 0=空闲, 1-3=已收到n个'+'
 volatile bool rtc_alarm_fired = false; // RTC闹钟触发标记, ISR置位
 bool deep_sleep_active = false;  // 是否刚从深度休眠唤醒
 
@@ -165,9 +160,6 @@ int main(void)
   // 设置初始RTC闹钟
   BSP_RTC_Alarm_SetDelta(IDLE_TIMEOUT_SEC);
 
-  // 首次上电初始化OTA配置区 (bootloader需要有效Config_B来识别IDLE态)
-  OTA_ConfigInit();
-
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -201,24 +193,6 @@ int main(void)
       LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);  // 关 TIM14 时钟省电
       LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin); // 关锁驱动
       LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);       // CE=LOW, 使能超级电容充电
-
-      // 串口OTA检测: 收到 "+++" 序列则进入OTA模式
-      // 任何串口活动均重置休眠计数器, 延长OTA触发窗口
-      if ((USART1->ISR & USART_ISR_RXNE_RXFNE) != 0U) {
-        uint8_t ch = (uint8_t)(USART1->RDR & 0xFFU);
-        sleep_counter = 0;  /* 有串口活动, 保持唤醒以接收完整OTA序列 */
-        if (ch == '+') {
-          ota_detect_state++;
-          if (ota_detect_state >= 3) {
-            ota_detect_state = 0;
-            if (OTA_RequestUpdate() == 0) {
-              NVIC_SystemReset();
-            }
-          }
-        } else {
-          ota_detect_state = 0;
-        }
-      }
     }
     else if (touch1 && touch2)
     {

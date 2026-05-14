@@ -1,0 +1,34 @@
+
+
+OpenDocument="stm32c0xx_ll_bus.h", FilePath="C:/OneDrive/RM-program/lock_control_board_v2/Drivers/STM32C0xx_HAL_Driver/Inc/stm32c0xx_ll_bus.h", Line=608
+OpenDocument="startup_stm32c011xx.s", FilePath="C:/OneDrive/RM-program/lock_control_board_v2/startup_stm32c011xx.s", Line=34
+OpenDocument="stm32c0xx_ll_wwdg.h", FilePath="C:/OneDrive/RM-program/lock_control_board_v2/Drivers/STM32C0xx_HAL_Driver/Inc/stm32c0xx_ll_wwdg.h", Line=138
+OpenDocument="lock_control_board_v2.jdebug", FilePath="C:/OneDrive/RM-program/lock_control_board_v2/lock_control_board_v2.jdebug", Line=0
+OpenDocument="main.c", FilePath="C:/OneDrive/RM-program/lock_control_board_v2/Core/Src/main.c", Line=56
+OpenToolbar="Debug", Floating=0, x=0, y=0
+OpenWindow="Registers 1", DockArea=RIGHT, x=0, y=1, w=723, h=490, TabPos=0, TopOfStack=0, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, FilteredItems=[], RefreshRate=1
+OpenWindow="Disassembly", DockArea=RIGHT, x=0, y=0, w=723, h=386, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Memory 1", DockArea=BOTTOM, x=1, y=0, w=1439, h=304, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, EditorAddress=0x0
+OpenWindow="Watched Data 1", DockArea=RIGHT, x=0, y=1, w=723, h=490, TabPos=1, TopOfStack=1, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Functions", DockArea=LEFT, x=0, y=0, w=167, h=1317, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Data Sampling", DockArea=RIGHT, x=0, y=2, w=723, h=420, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, VisibleTab=0, UniformSampleSpacing=0
+OpenWindow="Timeline", DockArea=LEFT, x=1, y=0, w=766, h=1317, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="1 ns / Div", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="539;1146", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="543;-69", CodeGraphLegendShown=0, CodeGraphLegendPosition="559;0"
+OpenWindow="Console", DockArea=BOTTOM, x=0, y=0, w=1440, h=304, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+SmartViewPlugin="", Page="", Toolbar="Hidden", Window="SmartView 1"
+TableHeader="Registers 1", SortCol="Name", SortOrder="ASCENDING", VisibleCols=["Name";"Value";"Description"], ColWidths=[171;105;421]
+TableHeader="Functions", SortCol="Name", SortOrder="DESCENDING", VisibleCols=["Name";"Address";"Size";"#Insts";"Source"], ColWidths=[804;100;100;100;238]
+TableHeader="Data Sampling Table", SortCol="None", SortOrder="ASCENDING", VisibleCols=["Index";"Time"], ColWidths=[100;100]
+TableHeader="Data Sampling Setup", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Type";"Value";"Min";"Max";"Average";"# Changes";"Min. Change";"Max. Change"], ColWidths=[110;100;100;100;100;100;110;126;126]
+TableHeader="Power Sampling", SortCol="None", SortOrder="ASCENDING", VisibleCols=["Index";"Time";"Ch 0"], ColWidths=[100;100;100]
+TableHeader="RegisterSelectionDialog", SortCol="None", SortOrder="ASCENDING", VisibleCols=[], ColWidths=[]
+TableHeader="Watched Data 1", SortCol="Expression", SortOrder="ASCENDING", VisibleCols=["Expression";"Value";"Location";"Refresh"], ColWidths=[185;149;100;289]
+TableHeader="TargetExceptionDialog", SortCol="Name", SortOrder="ASCENDING", VisibleCols=["Name";"Value";"Address";"Description"], ColWidths=[200;100;100;366]
+WatchedExpression="touch1", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="touch2", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="sleep_counter", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="deep_sleep_active", RefreshRate=5, Window=Watched Data 1
+WatchedExpression="CONFIG_B_ADDR", Window=Watched Data 1
+WatchedExpression="cfg_magic", Window=Watched Data 1
+WatchedExpression="touch1_pressed", Window=Watched Data 1
+WatchedExpression="touch2_pressed", Window=Watched Data 1
+WatchedExpression="battery_voltage_adc_raw", RefreshRate=5, Window=Watched Data 1

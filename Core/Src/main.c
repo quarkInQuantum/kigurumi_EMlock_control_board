@@ -326,6 +326,12 @@ int main(void)
         touch2 = false;
         rtc_alarm_fired = false;
 
+        ADC_ReadBattery();  // 唤醒后读取一次 9V 电池电压
+        if (adc_battery_raw < 800) {  // 电池电压过低, 蜂鸣5次警告
+          BSP_Buzzer_BeepTimes(5);
+        }
+
+        
         // 重新使能充电
         LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);
         LL_mDelay(50);
@@ -353,6 +359,10 @@ int main(void)
         LL_LPM_EnableDeepSleep();
 #endif
         __WFI();  // 等待中断唤醒
+        ADC_ReadBattery();  // 唤醒后读取一次 9V 电池电压
+        if (adc_battery_raw < 800) {  // 电池电压过低, 蜂鸣5次警告
+          BSP_Buzzer_BeepTimes(5);
+        }
       }
     }
   }

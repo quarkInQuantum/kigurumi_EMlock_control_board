@@ -39,7 +39,8 @@ extern "C" {
 void MX_ADC1_Init(void);
 
 /* USER CODE BEGIN Prototypes */
-
+extern volatile uint16_t adc_battery_raw;  /* DMA 存储的 9V 电池电压 ADC 原始值 */
+void ADC_ReadBattery(void);               /* 触发一次 ADC+DMA 采集电池电压 */
 /* USER CODE END Prototypes */
 
 #ifdef __cplusplus

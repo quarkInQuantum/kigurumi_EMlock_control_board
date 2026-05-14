@@ -21,7 +21,7 @@
 #include "adc.h"
 
 /* USER CODE BEGIN 0 */
-
+volatile uint16_t adc_battery_raw = 0;  /* 9V 电池经分压后 ADC1_IN2 的原始读数 (12-bit 右对齐) */
 /* USER CODE END 0 */
 
 /* ADC1 init function */
@@ -148,6 +148,49 @@ void MX_ADC1_Init(void)
 }
 
 /* USER CODE BEGIN 1 */
+
+/**
+  * @brief  触发一次 ADC1_IN2 (PA2) 单次采集，通过 DMA 存入 adc_battery_raw
+  * @note   适用于 STOP 唤醒后调用；完成后自动关闭 ADC/DMA 以节省功耗
+  * @retval None
+  */
+void ADC_ReadBattery(void)
+{
+  /* 确保 ADC 时钟已开启 (STOP 唤醒后可能已开启, 此处保险) */
+  LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_ADC);
+
+  /* 先停 DMA 通道, 然后设置目标地址与传输长度 */
+  LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_1);
+  LL_DMA_SetDataLength(DMA1, LL_DMA_CHANNEL_1, 1);
+  LL_DMA_SetMemoryAddress(DMA1, LL_DMA_CHANNEL_1, (uint32_t)&adc_battery_raw);
+  LL_DMA_ClearFlag_TC1(DMA1);
+
+  /* 使能 DMA 通道 (NORMAL 模式: 单次传输完成后自动禁用) */
+  LL_DMA_EnableChannel(DMA1, LL_DMA_CHANNEL_1);
+
+  /* 使能 ADC 内部稳压器并等待稳定, 再使能 ADC */
+  LL_ADC_EnableInternalRegulator(ADC1);
+  {
+    uint32_t wait_loop_index;
+    wait_loop_index = ((LL_ADC_DELAY_INTERNAL_REGUL_STAB_US * (SystemCoreClock / (100000 * 2))) / 10);
+    while (wait_loop_index != 0)
+    {
+      wait_loop_index--;
+    }
+  }
+
+  LL_ADC_Enable(ADC1);
+  while (!LL_ADC_IsEnabled(ADC1)) {}
+
+  /* 等待 ADC 就绪 */
+  while (!LL_ADC_IsActiveFlag_ADRDY(ADC1)) {}
+
+  /* 清除挂起的 EOC, 使能 EOC 中断, 然后软件触发一次转换 */
+  LL_ADC_ClearFlag_EOC(ADC1);
+  LL_ADC_EnableIT_EOC(ADC1);
+  LL_ADC_REG_StartConversion(ADC1);
+  /* 转换完成后由 ADC1_IRQHandler 关闭 ADC/DMA, 主循环不被阻塞 */
+}
 
 /* USER CODE END 1 */
 

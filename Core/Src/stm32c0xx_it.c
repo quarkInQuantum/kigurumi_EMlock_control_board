@@ -259,17 +259,7 @@ void DMA1_Channel2_3_IRQHandler(void)
 void ADC1_IRQHandler(void)
 {
   /* USER CODE BEGIN ADC1_IRQn 0 */
-  if (LL_ADC_IsActiveFlag_EOC(ADC1))
-  {
-    LL_ADC_ClearFlag_EOC(ADC1);
-    LL_ADC_DisableIT_EOC(ADC1);              /* 禁止 EOC 中断, 避免重复进入 */
 
-    LL_DMA_ClearFlag_TC1(DMA1);             /* 清除 DMA 传输完成标志 */
-
-    LL_ADC_REG_StopConversion(ADC1);         /* 停止转换 */
-    LL_ADC_Disable(ADC1);                    /* 关闭 ADC 省电 */
-    LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_1); /* 关闭 DMA 通道 */
-  }
   /* USER CODE END ADC1_IRQn 0 */
   /* USER CODE BEGIN ADC1_IRQn 1 */
 

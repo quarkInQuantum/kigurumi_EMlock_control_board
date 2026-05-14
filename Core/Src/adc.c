@@ -185,11 +185,18 @@ void ADC_ReadBattery(void)
   /* 等待 ADC 就绪 */
   while (!LL_ADC_IsActiveFlag_ADRDY(ADC1)) {}
 
-  /* 清除挂起的 EOC, 使能 EOC 中断, 然后软件触发一次转换 */
+  /* 清除挂起的 EOC, 软件触发一次转换 */
   LL_ADC_ClearFlag_EOC(ADC1);
-  LL_ADC_EnableIT_EOC(ADC1);
   LL_ADC_REG_StartConversion(ADC1);
-  /* 转换完成后由 ADC1_IRQHandler 关闭 ADC/DMA, 主循环不被阻塞 */
+
+  /* 阻塞轮询 DMA TC 标志, 确保 adc_battery_raw 在返回前已更新 */
+  while (!LL_DMA_IsActiveFlag_TC1(DMA1)) {}
+  LL_DMA_ClearFlag_TC1(DMA1);
+
+  /* 转换完成, 关闭 ADC 和 DMA 以省电 */
+  LL_ADC_Disable(ADC1);
+  while (LL_ADC_IsEnabled(ADC1)) {}
+  LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_1);
 }
 
 /* USER CODE END 1 */

@@ -76,21 +76,7 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-/* BQ25173 STAT=LOW 表示充电完成; 连续确认可避开故障闪烁低电平窗口 */
-static bool BQ25173_IsChargeDoneStable(void)
-{
-    return !(LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin);
-//   for (int i = 0; i < 12; i++)
-//   {
-//     LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
-//     if (LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin)
-//     {
-//       return false;
-//     }
-//     LL_mDelay(100);
-//   }
-//   return true;
-}
+
 /* USER CODE END 0 */
 
 /**
@@ -149,8 +135,8 @@ int main(void)
   LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
 
   // BQ25173 CE=LOW 使能充电, 上电后即开始给超级电容充电; 锁驱动保持关断
-  LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);
-  LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin);
+  BSP_Charger_Enable();
+  BSP_LockOutput_Disable();
 
   // 上电后先同步一次实际电平, 避免已处于高电平时没有边沿中断导致状态误判
   touch1 = (LL_GPIO_ReadInputPort(TOUCH1_GPIO_Port) & TOUCH1_Pin) != 0U;
@@ -191,8 +177,8 @@ int main(void)
       // --- 空闲态: 两个触摸传感器均未触发 ---
       beep_status = false;
       LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);  // 关 TIM14 时钟省电
-      LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin); // 关锁驱动
-      LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);       // CE=LOW, 使能超级电容充电
+      BSP_LockOutput_Disable();  // 关锁驱动
+      BSP_Charger_Enable();      // 使能超级电容充电
     }
     else if (touch1 && touch2)
     {
@@ -200,40 +186,14 @@ int main(void)
       sleep_counter = 0;  // 重置空闲计数
       beep_status = false;
 
-      // 蜂鸣提示音: 750/1500 = 50% 占空比, 1kHz PWM
-      LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_TIM14);
-      LL_mDelay(2);  // 等待时钟稳定
-      LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);  // 刷新 WWDG
-      LL_TIM_CC_EnableChannel(TIM14, LL_TIM_CHANNEL_CH1);
-      LL_TIM_EnableCounter(TIM14);
+      // 蜂鸣提示音: 双触摸确认, 鸣2次
+      BSP_Buzzer_BeepTimes(2);
 
-      LL_TIM_OC_SetCompareCH1(TIM14, 750);
-      LL_mDelay(100);  // 鸣 100ms
-      LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
-      LL_TIM_OC_SetCompareCH1(TIM14, 0);
-      LL_mDelay(100);  // 停 100ms
-      LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
-      LL_TIM_OC_SetCompareCH1(TIM14, 750);
-      LL_mDelay(100);  // 鸣 100ms
-
-      // STAT=HIGH=充电中 (超级电容未就绪), 延长蜂鸣提示用户等待
-      if (LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin)
+      // STAT=HIGH=充电中 (超级电容未就绪), 额外蜂鸣一次提示用户等待
+      if (BSP_Charger_IsCharging())
       {
-        LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
-        LL_TIM_OC_SetCompareCH1(TIM14, 0);
-        LL_mDelay(100);
-        LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
-        LL_TIM_OC_SetCompareCH1(TIM14, 750);
-        LL_mDelay(100);
+        BSP_Buzzer_BeepTimes(1);
       }
-
-      // 停止蜂鸣
-      LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
-      LL_TIM_OC_SetCompareCH1(TIM14, 0);
-      LL_TIM_CC_DisableChannel(TIM14, LL_TIM_CHANNEL_CH1);
-      LL_TIM_DisableCounter(TIM14);
-      LL_mDelay(100);
-      LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
 
       // 保持确认: 等待 1 秒确认用户持续双触摸, 防止误触发
       for (int i = 0; i < 10; i++)
@@ -249,20 +209,11 @@ int main(void)
       }
 
       // STAT=LOW=充电完成 (超级电容就绪), 连续稳定低电平后执行开锁
-      if (touch1 && touch2 && BQ25173_IsChargeDoneStable() && touch1 && touch2)
+      if (touch1 && touch2 && BSP_Charger_IsChargeDone() && touch1 && touch2)
       {
         touch1 = false;
         touch2 = false;
-        LL_GPIO_SetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);   // CE=HIGH, 关断充电器, 防止锁脉冲影响充电回路
-        LL_mDelay(10);
-        LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);                 // 刷新 WWDG
-        LL_GPIO_SetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin); // 脉冲开锁
-        LL_mDelay(150);                                                   // 前半段 150ms
-        LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);                 // 刷新 WWDG
-        LL_mDelay(150);                                                   // 后半段 150ms, 合计 300ms
-        LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin); // 关断锁驱动
-        LL_mDelay(10);
-        LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);   // CE=LOW, 重新使能超级电容充电
+        BSP_Lock_PulseOpen();  // 脉冲开锁 300ms
       }
     }
     else
@@ -270,24 +221,13 @@ int main(void)
       // --- 警告态: 仅单个触摸触发 ---
       sleep_counter = 0;
       // STAT=LOW=充电完成 (超级电容就绪), 连续稳定低电平后仅单触摸触发短促蜂鸣警告
-      if (!beep_status && BQ25173_IsChargeDoneStable() && (touch1 != touch2))
+      if (!beep_status && BSP_Charger_IsChargeDone() && (touch1 != touch2))
       {
         beep_status = true;
-        LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_TIM14);
-        LL_mDelay(2);
-        LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);  // 刷新 WWDG
-        LL_GPIO_ResetOutputPin(LOCK_OUT_CTRL_GPIO_Port, LOCK_OUT_CTRL_Pin);
-        LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);
+        BSP_LockOutput_Disable();
+        BSP_Charger_Enable();
 
-        LL_TIM_CC_EnableChannel(TIM14, LL_TIM_CHANNEL_CH1);
-        LL_TIM_EnableCounter(TIM14);
-        LL_TIM_OC_SetCompareCH1(TIM14, 750);
-        LL_mDelay(100);  // 短鸣 100ms
-        LL_TIM_OC_SetCompareCH1(TIM14, 0);
-        LL_TIM_CC_DisableChannel(TIM14, LL_TIM_CHANNEL_CH1);
-        LL_TIM_DisableCounter(TIM14);
-        LL_mDelay(100);
-        LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
+        BSP_Buzzer_BeepTimes(1);  // 单触摸短促警告蜂鸣
       }
     }
 
@@ -307,7 +247,7 @@ int main(void)
         // --- 深度休眠: 8小时无活动, 电池供电, 锁关闭 ---
         deep_sleep_active = true;
         // 关闭充电以节省功耗
-        LL_GPIO_SetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);
+        BSP_Charger_Disable();
         LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
 
 #if DEBUG_FAST_IDLE
@@ -333,11 +273,11 @@ int main(void)
 
         
         // 重新使能充电
-        LL_GPIO_ResetOutputPin(BQ25173_CE_GPIO_Port, BQ25173_CE_Pin);
+        BSP_Charger_Enable();
         LL_mDelay(50);
 
         // 等待超级电容充满
-        while (LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin) {
+        while (BSP_Charger_IsCharging()) {
           for (int i = 0; i < 10; i++) {
             LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
             LL_mDelay(100);

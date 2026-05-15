@@ -48,6 +48,7 @@ Core/Src/stm32c0xx_it.c \
 bsp/bsp_buzzer.c \
 bsp/bsp_rtc_alarm.c \
 bsp/bsp_lock.c \
+bsp/uart_protocol.c \
 Drivers/STM32C0xx_HAL_Driver/Src/stm32c0xx_ll_gpio.c \
 Drivers/STM32C0xx_HAL_Driver/Src/stm32c0xx_ll_exti.c \
 Drivers/STM32C0xx_HAL_Driver/Src/stm32c0xx_ll_adc.c \

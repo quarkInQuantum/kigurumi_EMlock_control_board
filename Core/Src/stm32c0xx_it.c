@@ -23,6 +23,7 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "stdbool.h"
+#include "uart_protocol.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -246,7 +247,18 @@ void DMA1_Channel1_IRQHandler(void)
 void DMA1_Channel2_3_IRQHandler(void)
 {
   /* USER CODE BEGIN DMA1_Channel2_3_IRQn 0 */
+  /* ── USART1 TX DMA (CH3) 传输完成 ── */
+  if (LL_DMA_IsActiveFlag_TC3(DMA1))
+  {
+    LL_DMA_ClearFlag_TC3(DMA1);
+    UART_StopTxDma();
+    uart_is_busy = false;
 
+    /* RESET ACK 发送完毕 → 跳转 System Memory Bootloader */
+    if (uart_reset_pending) {
+      UART_JumpToBootloader();
+    }
+  }
   /* USER CODE END DMA1_Channel2_3_IRQn 0 */
   /* USER CODE BEGIN DMA1_Channel2_3_IRQn 1 */
 
@@ -272,7 +284,29 @@ void ADC1_IRQHandler(void)
 void USART1_IRQHandler(void)
 {
   /* USER CODE BEGIN USART1_IRQn 0 */
+  /* ── IDLE 中断: 一帧数据接收完毕 ── */
+  if (LL_USART_IsActiveFlag_IDLE(USART1))
+  {
+    /* 清除 IDLE 标志: 先读 SR 再读 DR */
+    volatile uint32_t sr_tmp = USART1->ISR;
+    volatile uint32_t dr_tmp = USART1->RDR;
+    (void)sr_tmp;
+    (void)dr_tmp;
 
+    /* 计算接收字节数: 总缓冲 - DMA 剩余计数 */
+    uint16_t rx_len = UART_RX_BUF_SIZE
+                    - (uint16_t)LL_DMA_GetDataLength(DMA1, LL_DMA_CHANNEL_2);
+
+    UART_StopRxDma();
+
+    if (rx_len > 0) {
+      UART_ParseFrame(uart_rx_buf, rx_len);
+      /* ParseFrame 内部会调用 UART_StartTxDma 发送应答,
+         uart_is_busy 保持 true, 由 DMA TC ISR 清除       */
+    } else {
+      uart_is_busy = false;  /* 空帧, 让主循环重启接收 */
+    }
+  }
   /* USER CODE END USART1_IRQn 0 */
   /* USER CODE BEGIN USART1_IRQn 1 */
 

@@ -33,6 +33,7 @@
 #include "bsp_buzzer.h"
 #include "bsp_rtc_alarm.h"
 #include "bsp_lock.h"
+#include "uart_protocol.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -146,6 +147,9 @@ int main(void)
   // 设置初始RTC闹钟
   BSP_RTC_Alarm_SetDelta(IDLE_TIMEOUT_SEC);
 
+  // 启动 UART DMA 接收 (IDLE 中断检测帧结束)
+  UART_StartRxDma();
+
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -165,6 +169,11 @@ int main(void)
     // 刷新 WWDG，超时约 1s，需要在每轮循环及长延时前刷新
     LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
 
+    // UART: 空闲时重新启动 DMA 接收
+    if (!uart_is_busy) {
+      UART_StartRxDma();
+    }
+
     // 空闲定时器重置条件: 触摸/锁打开/外部5V → 重设RTC闹钟
     if (touch1 || touch2 || power_good || !BSP_Lock_AllClosed()) {
         rtc_alarm_fired = false;
@@ -172,64 +181,70 @@ int main(void)
         BSP_RTC_Alarm_SetDelta(IDLE_TIMEOUT_SEC);
     }
 
-    if (!touch1 && !touch2)
+    if (!(uart_flags_reg & FLAG_TOUCH_BUZZ_DIS))
     {
-      // --- 空闲态: 两个触摸传感器均未触发 ---
-      beep_status = false;
-      LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);  // 关 TIM14 时钟省电
-      BSP_LockOutput_Disable();  // 关锁驱动
-      BSP_Charger_Enable();      // 使能超级电容充电
-    }
-    else if (touch1 && touch2)
-    {
-      // --- 解锁态: 两个触摸传感器同时触发 ---
-      sleep_counter = 0;  // 重置空闲计数
-      beep_status = false;
-
-      // 蜂鸣提示音: 双触摸确认, 鸣2次
-      BSP_Buzzer_BeepTimes(2);
-
-      // STAT=HIGH=充电中 (超级电容未就绪), 额外蜂鸣一次提示用户等待
-      if (BSP_Charger_IsCharging())
+      if (!touch1 && !touch2)
       {
-        BSP_Buzzer_BeepTimes(1);
+        // --- 空闲态: 两个触摸传感器均未触发 ---
+        beep_status = false;
+        LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);  // 关 TIM14 时钟省电
+        BSP_LockOutput_Disable();  // 关锁驱动
+        BSP_Charger_Enable();      // 使能超级电容充电
       }
-
-      // 保持确认: 等待 1 秒确认用户持续双触摸, 防止误触发
-      for (int i = 0; i < 10; i++)
+      else if (touch1 && touch2)
       {
-        LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);  // 每 100ms 刷新 WWDG
-        if (!touch1 || !touch2)
+        // --- 解锁态: 两个触摸传感器同时触发 ---
+        sleep_counter = 0;  // 重置空闲计数
+        beep_status = false;
+
+        // 蜂鸣提示音: 双触摸确认, 鸣2次
+        BSP_Buzzer_BeepTimes(2);
+
+        // STAT=HIGH=充电中 (超级电容未就绪), 额外蜂鸣一次提示用户等待
+        if (BSP_Charger_IsCharging())
+        {
+          BSP_Buzzer_BeepTimes(1);
+        }
+
+        // 保持确认: 等待 1 秒确认用户持续双触摸, 防止误触发
+        for (int i = 0; i < 10; i++)
+        {
+          LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);  // 每 100ms 刷新 WWDG
+          if (!touch1 || !touch2)
+          {
+            touch1 = false;
+            touch2 = false;
+            break;  // 中途松手, 放弃解锁
+          }
+          LL_mDelay(100);
+        }
+
+        // STAT=LOW=充电完成 (超级电容就绪), 连续稳定低电平后执行开锁
+        if (touch1 && touch2 && BSP_Charger_IsChargeDone() && touch1 && touch2)
         {
           touch1 = false;
           touch2 = false;
-          break;  // 中途松手, 放弃解锁
+          BSP_Lock_PulseOpen();  // 脉冲开锁 300ms
         }
-        LL_mDelay(100);
       }
-
-      // STAT=LOW=充电完成 (超级电容就绪), 连续稳定低电平后执行开锁
-      if (touch1 && touch2 && BSP_Charger_IsChargeDone() && touch1 && touch2)
+      else
       {
-        touch1 = false;
-        touch2 = false;
-        BSP_Lock_PulseOpen();  // 脉冲开锁 300ms
+        // --- 警告态: 仅单个触摸触发 ---
+        sleep_counter = 0;
+        // STAT=LOW=充电完成 (超级电容就绪), 连续稳定低电平后仅单触摸触发短促蜂鸣警告
+        if (!beep_status && BSP_Charger_IsChargeDone() && (touch1 != touch2))
+        {
+          beep_status = true;
+          BSP_LockOutput_Disable();
+          BSP_Charger_Enable();
+
+          BSP_Buzzer_BeepTimes(1);  // 单触摸短促警告蜂鸣
+        }
       }
     }
-    else
-    {
-      // --- 警告态: 仅单个触摸触发 ---
-      sleep_counter = 0;
-      // STAT=LOW=充电完成 (超级电容就绪), 连续稳定低电平后仅单触摸触发短促蜂鸣警告
-      if (!beep_status && BSP_Charger_IsChargeDone() && (touch1 != touch2))
-      {
-        beep_status = true;
-        BSP_LockOutput_Disable();
-        BSP_Charger_Enable();
 
-        BSP_Buzzer_BeepTimes(1);  // 单触摸短促警告蜂鸣
-      }
-    }
+    // 刷新硬件状态到 flags_reg 只读位 (每 100ms)
+    UART_UpdateHardwareFlags();
 
     // 主循环 100ms 节拍, 同时作为休眠倒计时
     LL_mDelay(100);
@@ -246,6 +261,11 @@ int main(void)
       {
         // --- 深度休眠: 8小时无活动, 电池供电, 锁关闭 ---
         deep_sleep_active = true;
+        // 深度休眠前重置 TOUCH_BUZZ_DIS, 防止主机断开后用户无法唤醒交互
+        CLEAR_BIT(uart_flags_reg, FLAG_TOUCH_BUZZ_DIS);
+        if (uart_flags_reg & FLAG_RESET_EN) {
+          CLEAR_BIT(uart_flags_reg, FLAG_RESET_EN);
+        }
         // 关闭充电以节省功耗
         BSP_Charger_Disable();
         LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
@@ -291,6 +311,10 @@ int main(void)
       else
       {
         // --- 常规低功耗: 1秒无触摸进入STOP ---
+        // 进入低功耗前清除 RESET_EN, 防止 RX 唤醒后残留导致误复位
+        if (uart_flags_reg & FLAG_RESET_EN) {
+          CLEAR_BIT(uart_flags_reg, FLAG_RESET_EN);
+        }
 #if DEBUG_FAST_IDLE
         LL_LPM_EnableSleep();
 #else

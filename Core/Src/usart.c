@@ -104,8 +104,7 @@ void MX_USART1_UART_Init(void)
   NVIC_EnableIRQ(USART1_IRQn);
 
   /* USER CODE BEGIN USART1_Init 1 */
-  /* 使能 USART IDLE 中断, 配合 DMA 检测帧结束 */
-  LL_USART_EnableIT_IDLE(USART1);
+
   /* USER CODE END USART1_Init 1 */
   USART_InitStruct.PrescalerValue = LL_USART_PRESCALER_DIV1;
   USART_InitStruct.BaudRate = 115200;
@@ -132,7 +131,8 @@ void MX_USART1_UART_Init(void)
   {
   }
   /* USER CODE BEGIN USART1_Init 2 */
-
+  /* 使能 USART IDLE 中断, 配合 DMA 检测帧结束 (必须在 USART 使能且 TEACK/REACK 之后) */
+  LL_USART_EnableIT_IDLE(USART1);
   /* USER CODE END USART1_Init 2 */
 
 }

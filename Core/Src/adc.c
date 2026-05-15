@@ -54,25 +54,6 @@ void MX_ADC1_Init(void)
   /* ADC1 DMA Init */
 
   /* ADC1 Init */
-  LL_DMA_SetPeriphRequest(DMA1, LL_DMA_CHANNEL_1, LL_DMAMUX_REQ_ADC1);
-
-  LL_DMA_SetDataTransferDirection(DMA1, LL_DMA_CHANNEL_1, LL_DMA_DIRECTION_PERIPH_TO_MEMORY);
-
-  LL_DMA_SetChannelPriorityLevel(DMA1, LL_DMA_CHANNEL_1, LL_DMA_PRIORITY_LOW);
-
-  LL_DMA_SetMode(DMA1, LL_DMA_CHANNEL_1, LL_DMA_MODE_NORMAL);
-
-  LL_DMA_SetPeriphIncMode(DMA1, LL_DMA_CHANNEL_1, LL_DMA_PERIPH_NOINCREMENT);
-
-  LL_DMA_SetMemoryIncMode(DMA1, LL_DMA_CHANNEL_1, LL_DMA_MEMORY_INCREMENT);
-
-  LL_DMA_SetPeriphSize(DMA1, LL_DMA_CHANNEL_1, LL_DMA_PDATAALIGN_HALFWORD);
-
-  LL_DMA_SetMemorySize(DMA1, LL_DMA_CHANNEL_1, LL_DMA_MDATAALIGN_HALFWORD);
-
-  /* ADC1 interrupt Init */
-  NVIC_SetPriority(ADC1_IRQn, 0);
-  NVIC_EnableIRQ(ADC1_IRQn);
 
   /* USER CODE BEGIN ADC1_Init 1 */
 
@@ -96,7 +77,7 @@ void MX_ADC1_Init(void)
   ADC_REG_InitStruct.SequencerLength = LL_ADC_REG_SEQ_SCAN_DISABLE;
   ADC_REG_InitStruct.SequencerDiscont = LL_ADC_REG_SEQ_DISCONT_DISABLE;
   ADC_REG_InitStruct.ContinuousMode = LL_ADC_REG_CONV_SINGLE;
-  ADC_REG_InitStruct.DMATransfer = LL_ADC_REG_DMA_TRANSFER_LIMITED;
+  ADC_REG_InitStruct.DMATransfer = LL_ADC_REG_DMA_TRANSFER_NONE;
   ADC_REG_InitStruct.Overrun = LL_ADC_REG_OVR_DATA_PRESERVED;
   LL_ADC_REG_Init(ADC1, &ADC_REG_InitStruct);
   LL_ADC_REG_SetSequencerScanDirection(ADC1, LL_ADC_REG_SEQ_SCAN_DIR_FORWARD);
@@ -150,25 +131,15 @@ void MX_ADC1_Init(void)
 /* USER CODE BEGIN 1 */
 
 /**
-  * @brief  触发一次 ADC1_IN2 (PA2) 单次采集，通过 DMA 存入 adc_battery_raw
-  * @note   适用于 STOP 唤醒后调用；完成后自动关闭 ADC/DMA 以节省功耗
+  * @brief  触发一次 ADC1_IN2 (PA2) 单次采集, 阻塞等待 EOC, 结果存入 adc_battery_raw
+  * @note   适用于 STOP 唤醒后调用; 完成后自动关闭 ADC 以节省功耗
   * @retval None
   */
 void ADC_ReadBattery(void)
 {
-  /* 确保 ADC 时钟已开启 (STOP 唤醒后可能已开启, 此处保险) */
   LL_APB2_GRP1_EnableClock(LL_APB2_GRP1_PERIPH_ADC);
 
-  /* 先停 DMA 通道, 然后设置目标地址与传输长度 */
-  LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_1);
-  LL_DMA_SetDataLength(DMA1, LL_DMA_CHANNEL_1, 1);
-  LL_DMA_SetMemoryAddress(DMA1, LL_DMA_CHANNEL_1, (uint32_t)&adc_battery_raw);
-  LL_DMA_ClearFlag_TC1(DMA1);
-
-  /* 使能 DMA 通道 (NORMAL 模式: 单次传输完成后自动禁用) */
-  LL_DMA_EnableChannel(DMA1, LL_DMA_CHANNEL_1);
-
-  /* 使能 ADC 内部稳压器并等待稳定, 再使能 ADC */
+  /* 使能 ADC 内部稳压器并等待稳定 */
   LL_ADC_EnableInternalRegulator(ADC1);
   {
     uint32_t wait_loop_index;
@@ -179,24 +150,24 @@ void ADC_ReadBattery(void)
     }
   }
 
+  /* 使能 ADC 并等待就绪 */
   LL_ADC_Enable(ADC1);
   while (!LL_ADC_IsEnabled(ADC1)) {}
-
-  /* 等待 ADC 就绪 */
   while (!LL_ADC_IsActiveFlag_ADRDY(ADC1)) {}
 
-  /* 清除挂起的 EOC, 软件触发一次转换 */
+  /* 清除 EOC, 软件触发一次转换 */
   LL_ADC_ClearFlag_EOC(ADC1);
   LL_ADC_REG_StartConversion(ADC1);
 
-  /* 阻塞轮询 DMA TC 标志, 确保 adc_battery_raw 在返回前已更新 */
-  while (!LL_DMA_IsActiveFlag_TC1(DMA1)) {}
-  LL_DMA_ClearFlag_TC1(DMA1);
+  /* 阻塞等待转换完成 */
+  while (!LL_ADC_IsActiveFlag_EOC(ADC1)) {}
+  adc_battery_raw = LL_ADC_REG_ReadConversionData12(ADC1);
+  LL_ADC_ClearFlag_EOC(ADC1);
 
-  /* 转换完成, 关闭 ADC 和 DMA 以省电 */
+  /* 关闭 ADC 以省电 */
   LL_ADC_Disable(ADC1);
   while (LL_ADC_IsEnabled(ADC1)) {}
-  LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_1);
+  LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_ADC);
 }
 
 /* USER CODE END 1 */

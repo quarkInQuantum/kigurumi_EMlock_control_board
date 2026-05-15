@@ -64,7 +64,7 @@ extern "C" {
 
 /* Exported macro ------------------------------------------------------------*/
 /* USER CODE BEGIN EM */
-#define DEBUG_FAST_IDLE  0   /* 置1: 调试模式(跳过WWDG使能, 1分钟超时); 置0: 生产模式 */
+#define DEBUG_FAST_IDLE  1   /* 置1: 调试模式(跳过WWDG使能, 1分钟超时); 置0: 生产模式 */
 /* USER CODE END EM */
 
 /* Exported functions prototypes ---------------------------------------------*/

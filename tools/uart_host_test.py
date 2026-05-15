@@ -229,16 +229,7 @@ def cmd_bootloader_test(ser: serial.Serial) -> dict:
 
 # ── 解析 ───────────────────────────────────────────────
 def adc_to_voltage(adc_raw: int) -> float:
-    """将 ADC 12-bit 原始值转换为输入电源电压
-    硬件: 输入电源 → 1/11 电阻分压 → MCU ADC (Vref=3.3V)
-    校准点: 9V≈1126, 8V≈1012, 6V≈800
-    """
-    v_adc = adc_raw * 3.3 / 4096.0    # ADC 引脚电压
-    v_in  = v_adc * 11.0                # 反推输入电压 (1/11 分压)
-    return round(v_in, 2)
-
-def adc_to_voltage_calibrated(adc_raw: int) -> float:
-    """根据五点校准数据分段线性插值估算输入电压
+    """根据五点校准数据分段线性插值估算输入电源电压
     校准点: 10V→1237, 9.5V→1184, 7.5V→960, 6.5V→850, 6.0V→792
     """
     cal = [(792, 6.0), (850, 6.5), (960, 7.5), (1184, 9.5), (1237, 10.0)]
@@ -272,11 +263,10 @@ def print_result(result: dict):
         return
 
     if "adc_raw" in result:
-        v_est  = adc_to_voltage(result['adc_raw'])
-        v_cal  = adc_to_voltage_calibrated(result['adc_raw'])
+        v = adc_to_voltage(result['adc_raw'])
         print(f"  📊 ADC 原始值: {result['adc_raw']} (0x{result['adc_raw']:03X})")
         print(f"     高字节={result['adc_h']:02X}, 低字节={result['adc_l']:02X}")
-        print(f"  🔋 输入电压: {v_est}V (公式估算) / {v_cal}V (校准估算)")
+        print(f"  🔋 输入电压: {v}V")
         print(f"  🏷  FLAGS: 0x{result['flags']:02X} ({result['flags']:08b})")
         for s in result["flags_decoded"]:
             print(f"      • {s}")

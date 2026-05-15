@@ -110,11 +110,15 @@ def cmd_read_status(ser: serial.Serial) -> dict:
 
     adc_h, adc_l, flags = data[0], data[1], data[2]
     adc_value = ((adc_h << 4) | (adc_l >> 4)) & 0xFFF
+    touch1 = (adc_l & 0x01) != 0  # PA0
+    touch2 = (adc_l & 0x02) != 0  # PA1
 
     return {
         "adc_raw": adc_value,
         "adc_h": adc_h,
         "adc_l": adc_l,
+        "touch1": touch1,
+        "touch2": touch2,
         "flags": flags,
         "flags_decoded": decode_flags(flags),
     }
@@ -264,9 +268,12 @@ def print_result(result: dict):
 
     if "adc_raw" in result:
         v = adc_to_voltage(result['adc_raw'])
+        t1 = "●" if result["touch1"] else "○"
+        t2 = "●" if result["touch2"] else "○"
         print(f"  📊 ADC 原始值: {result['adc_raw']} (0x{result['adc_raw']:03X})")
         print(f"     高字节={result['adc_h']:02X}, 低字节={result['adc_l']:02X}")
         print(f"  🔋 输入电压: {v}V")
+        print(f"  👆 触摸状态: TOUCH1(PA0)={t1}  TOUCH2(PA1)={t2}")
         print(f"  🏷  FLAGS: 0x{result['flags']:02X} ({result['flags']:08b})")
         for s in result["flags_decoded"]:
             print(f"      • {s}")

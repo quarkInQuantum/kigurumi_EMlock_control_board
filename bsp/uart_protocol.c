@@ -9,6 +9,8 @@ volatile uint8_t uart_flags_reg             = 0x00U;
 volatile bool    uart_reset_pending         = false;
 volatile bool    uart_woke_from_deep_sleep  = false;
 
+extern volatile bool touch1, touch2;  /* EXTI ISR 更新的触摸状态 */
+
 uint8_t uart_rx_buf[UART_RX_BUF_SIZE];
 uint8_t uart_tx_buf[UART_TX_BUF_SIZE];
 static uint8_t tx_dma_buf[UART_TX_BUF_SIZE];  /* DMA 发送专用缓冲区 */
@@ -52,7 +54,11 @@ static void UART_HandleRead(void)
 
     uint16_t adc = adc_battery_raw;
     resp[3] = (uint8_t)((adc >> 4) & 0xFF);   /* ADC[11:4] */
-    resp[4] = (uint8_t)((adc & 0x0F) << 4);   /* ADC[3:0] 在高半字节 */
+    /* ADC_L: 高半字节=ADC[3:0], 低半字节 bit1=TOUCH2(PA1) bit0=TOUCH1(PA0) */
+    uint8_t touch_bits = 0;
+    if (touch1) touch_bits |= 0x01U;
+    if (touch2) touch_bits |= 0x02U;
+    resp[4] = (uint8_t)(((adc & 0x0FU) << 4) | touch_bits);
     resp[5] = uart_flags_reg;
 
     resp[6] = compute_xor(resp, 6);

@@ -106,9 +106,10 @@ void UART_ParseFrame(const uint8_t *buf, uint16_t len)
         return;
     }
 
-    /* 搜索 HEADER */
+    /* 搜索 HEADER: 跳过 STOP0 唤醒字节 0x00 */
     uint16_t i = 0;
     while (i < len) {
+        if (buf[i] == 0x00U) { i++; continue; }  /* 唤醒字节, 丢弃 */
         if (buf[i] != UART_HEADER_HOST) {
             i++;
             continue;

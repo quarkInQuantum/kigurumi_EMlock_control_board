@@ -79,9 +79,16 @@ def parse_response(raw: bytes) -> Optional[Tuple[int, int, bytes, int]]:
     return cmd, datalen, data, expected, xor_byte
 
 # ── 命令 ───────────────────────────────────────────────
+def send_wake_and_frame(ser: serial.Serial, frame: bytes):
+    """发送 STOP0 唤醒字节 0x00, 停顿后发送命令帧"""
+    ser.write(b'\x00')      # 触发 PA12 EXTI 下降沿唤醒 MCU
+    ser.flush()
+    time.sleep(0.01)         # 等待 STOP0 → Run 切换 (HSI 稳定 ~10µs, 留足余量)
+
 def cmd_read_status(ser: serial.Serial) -> dict:
     """发送 READ_STATUS 并解析应答"""
     frame = build_frame(CMD_READ)
+    send_wake_and_frame(ser, frame)
     ser.write(frame)
     ser.flush()
     time.sleep(0.15)  # 等待应答 (主循环 ~100ms + 处理)
@@ -126,6 +133,7 @@ def cmd_read_status(ser: serial.Serial) -> dict:
 def cmd_write_flags(ser: serial.Serial, flags: int) -> dict:
     """发送 WRITE_FLAGS 并解析应答"""
     frame = build_frame(CMD_WRITE, bytes([flags]))
+    send_wake_and_frame(ser, frame)
     ser.write(frame)
     ser.flush()
     time.sleep(0.15)
@@ -160,6 +168,7 @@ def cmd_write_flags(ser: serial.Serial, flags: int) -> dict:
 def cmd_reset(ser: serial.Serial) -> dict:
     """发送 RESET (需提前设置 RESET_EN)"""
     frame = build_frame(CMD_RESET)
+    send_wake_and_frame(ser, frame)
     ser.write(frame)
     ser.flush()
     time.sleep(0.15)
@@ -197,6 +206,7 @@ def cmd_bootloader_test(ser: serial.Serial) -> dict:
 
     print("  [2/4] 发送 RESET 命令...")
     frame = build_frame(CMD_RESET)
+    send_wake_and_frame(ser, frame)
     ser.write(frame)
     ser.flush()
     time.sleep(0.15)

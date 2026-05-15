@@ -110,12 +110,18 @@ void MX_GPIO_Init(void)
   EXTI_InitStruct.Trigger = LL_EXTI_TRIGGER_RISING_FALLING;
   LL_EXTI_Init(&EXTI_InitStruct);
 
-  /** PA12 (USART1_RX remap) 下降沿 EXTI: 用于 STOP0 模式串口唤醒 */
+  /** PA12 EXTI12 下降沿: STOP0 串口唤醒 (remap 关闭时 PA12 为 GPIO 输入+上拉) */
   EXTI_InitStruct.Line_0_31 = LL_EXTI_LINE_12;
   EXTI_InitStruct.LineCommand = ENABLE;
   EXTI_InitStruct.Mode = LL_EXTI_MODE_IT;
   EXTI_InitStruct.Trigger = LL_EXTI_TRIGGER_FALLING;
   LL_EXTI_Init(&EXTI_InitStruct);
+
+  /**/
+  LL_GPIO_SetPinMode(GPIOA, LL_GPIO_PIN_12, LL_GPIO_MODE_INPUT);
+
+  /**/
+  LL_GPIO_SetPinPull(GPIOA, LL_GPIO_PIN_12, LL_GPIO_PULL_UP);
 
   /**/
   LL_GPIO_SetPinMode(TOUCH1_GPIO_Port, TOUCH1_Pin, LL_GPIO_MODE_INPUT);

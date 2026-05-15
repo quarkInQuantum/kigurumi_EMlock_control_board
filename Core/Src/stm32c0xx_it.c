@@ -307,10 +307,6 @@ void USART1_IRQHandler(void)
     UART_StopRxDma();
 
     if (rx_len > 0) {
-      /* 深度睡眠中被唤醒 → 标记, 主循环在发送完成后回到深睡 */
-      if (deep_sleep_active) {
-        uart_woke_from_deep_sleep = true;
-      }
       UART_ParseFrame(uart_rx_buf, rx_len);
       /* ParseFrame 内部会调用 UART_StartTxDma 发送应答,
          uart_is_busy 保持 true, 由 DMA TC ISR 清除       */

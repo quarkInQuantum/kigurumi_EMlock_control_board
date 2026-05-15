@@ -312,6 +312,22 @@ void USART1_IRQHandler(void)
       uart_is_busy = false;  /* 空帧, 让主循环重启接收 */
     }
   }
+
+  /* ── 错误中断处理 (匹配 HAL 行为: 清除 ORE/FE/NE 防止锁死) ── */
+  if (LL_USART_IsActiveFlag_ORE(USART1)) {
+    /* 读 SR 再读 DR 清除 ORE; 重新启动 DMA 接收 */
+    volatile uint32_t sr_dummy = USART1->ISR;
+    volatile uint32_t dr_dummy = USART1->RDR;
+    (void)sr_dummy;
+    (void)dr_dummy;
+    UART_StopRxDma();
+    uart_is_busy = false;
+  }
+  if (LL_USART_IsActiveFlag_FE(USART1) || LL_USART_IsActiveFlag_NE(USART1)) {
+    /* 清除 FE/NF 标志 */
+    LL_USART_ClearFlag_FE(USART1);
+    LL_USART_ClearFlag_NE(USART1);
+  }
   /* USER CODE END USART1_IRQn 0 */
   /* USER CODE BEGIN USART1_IRQn 1 */
 

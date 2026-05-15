@@ -183,7 +183,12 @@ void UART_StartRxDma(void)
     LL_DMA_EnableChannel(DMA1, LL_DMA_CHANNEL_2);
 
     LL_USART_EnableDMAReq_RX(USART1);
+
+    /* 匹配 HAL 行为: 先清除可能挂起的 IDLE/ORE 标志, 再使能中断 */
+    LL_USART_ClearFlag_IDLE(USART1);
+    LL_USART_ClearFlag_ORE(USART1);
     LL_USART_EnableIT_IDLE(USART1);
+    LL_USART_EnableIT_ERROR(USART1);
 
     uart_is_busy = true;
 }
@@ -191,6 +196,7 @@ void UART_StartRxDma(void)
 void UART_StopRxDma(void)
 {
     LL_USART_DisableIT_IDLE(USART1);
+    LL_USART_DisableIT_ERROR(USART1);
     LL_USART_DisableDMAReq_RX(USART1);
     LL_DMA_DisableChannel(DMA1, LL_DMA_CHANNEL_2);
 }

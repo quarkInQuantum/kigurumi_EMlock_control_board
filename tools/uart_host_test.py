@@ -1,14 +1,14 @@
-"""
+pyth"""
 锁控板 C011 上位机串口测试程序
 ===============================
 协议: UART 115200 8N1, 二进制帧, XOR 校验
 用法:
-  python uart_host_test.py COM3              # 交互模式
-  python uart_host_test.py COM3 read         # 读取一次状态
-  python uart_host_test.py COM3 touch_off    # 关闭触摸/蜂鸣
-  python uart_host_test.py COM3 touch_on     # 打开触摸/蜂鸣
-  python uart_host_test.py COM3 reset_en     # 使能复位
-  python uart_host_test.py COM3 reset        # 复位 C011 (进入 Bootloader)
+  python uart_host_test.py COM5              # 交互模式
+  python uart_host_test.py COM5 read         # 读取一次状态
+  python uart_host_test.py COM5 touch_off    # 关闭触摸/蜂鸣
+  python uart_host_test.py COM5 touch_on     # 打开触摸/蜂鸣
+  python uart_host_test.py COM5 reset_en     # 使能复位
+  python uart_host_test.py COM5 reset        # 复位 C011 (进入 Bootloader)
 
 依赖: pip install pyserial
 """

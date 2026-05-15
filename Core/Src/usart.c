@@ -131,7 +131,9 @@ void MX_USART1_UART_Init(void)
   {
   }
   /* USER CODE BEGIN USART1_Init 2 */
-  /* 使能 USART IDLE 中断, 配合 DMA 检测帧结束 (必须在 USART 使能且 TEACK/REACK 之后) */
+  /* 使能 USART IDLE 中断, 配合 DMA 检测帧结束 (必须在 USART 使能且 TEACK/REACK 之后)
+     先清除可能挂起的 IDLE 标志, 匹配 HAL 库行为 */
+  LL_USART_ClearFlag_IDLE(USART1);
   LL_USART_EnableIT_IDLE(USART1);
   /* USER CODE END USART1_Init 2 */
 

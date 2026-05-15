@@ -14,7 +14,6 @@ uint8_t uart_tx_buf[UART_TX_BUF_SIZE];
 static uint8_t tx_dma_buf[UART_TX_BUF_SIZE];  /* DMA 发送专用缓冲区 */
 
 /* ── 内部标志 ────────────────────────────────────────── */
-static bool is_reset_ack = false;  /* 当前发送的是 RESET ACK, TX 完成后跳转 */
 
 /* ── 内部辅助 ────────────────────────────────────────── */
 static uint8_t compute_xor(const uint8_t *data, uint8_t len)
@@ -84,7 +83,7 @@ static void UART_HandleReset(void)
     }
 
     /* 发送 ACK, 标记 TX 完成后跳转 Bootloader */
-    is_reset_ack = true;
+    uart_reset_pending = true;
     uint8_t resp[5];
     resp[0] = UART_HEADER_C011;
     resp[1] = UART_CMD_RESET;

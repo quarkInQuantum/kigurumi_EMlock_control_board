@@ -182,6 +182,51 @@ def cmd_reset(ser: serial.Serial) -> dict:
     return {"ok": True, "msg": "C011 已应答, 正在跳转 System Memory Bootloader...",
             "note": "串口即将断开, C011 进入固件更新模式"}
 
+def cmd_bootloader_test(ser: serial.Serial) -> dict:
+    """完整 Bootloader 跳转测试: reset_en → reset → 验证 bootloader 响应"""
+    print("  [1/4] 使能 RESET_EN...")
+    r = cmd_write_flags(ser, FLAG_RESET_EN)
+    if "error" in r:
+        return {"error": f"使能 RESET_EN 失败: {r['error']}"}
+    print(f"    ✅ RESET_EN 已使能")
+    time.sleep(0.1)
+
+    print("  [2/4] 发送 RESET 命令...")
+    frame = build_frame(CMD_RESET)
+    ser.write(frame)
+    ser.flush()
+    time.sleep(0.15)
+
+    raw = ser.read(ser.in_waiting or 16)
+    if not raw:
+        # C011 可能已跳转, 继续下一步
+        print("    (未收到 ACK, C011 可能已直接跳转)")
+    else:
+        result = parse_response(raw)
+        if result is not None:
+            cmd, datalen, data, expected, actual = result
+            if cmd == CMD_RESET or cmd == CMD_NAK:
+                print(f"    ✅ 收到 ACK/NAK, C011 正在跳转...")
+
+    print("  [3/4] 等待 C011 进入 System Memory Bootloader...")
+    ser.reset_input_buffer()
+    time.sleep(0.8)
+
+    print("  [4/4] 发送 0x7F 验证 Bootloader 响应...")
+    # STM32 bootloader protocol: 发送 0x7F 触发自动波特率检测, 应回复 0x79 (ACK)
+    ser.write(b'\x7F')
+    ser.flush()
+    time.sleep(0.2)
+
+    resp = ser.read(1)
+    if resp == b'\x79':
+        return {"ok": True, "msg": "Bootloader 正确响应 0x79 ✅",
+                "note": "C011 已成功跳转 System Memory Bootloader, 可进行固件更新"}
+    elif resp:
+        return {"error": f"Bootloader 响应异常: 期望 0x79, 实际 0x{resp.hex()}"}
+    else:
+        return {"error": "Bootloader 无响应 (超时) — 跳转可能失败"}
+
 # ── 解析 ───────────────────────────────────────────────
 def decode_flags(flags: int) -> list:
     """将 flags 字节解码为可读字符串列表"""
@@ -226,8 +271,7 @@ MENU = """
 │  t1 打开触摸/蜂鸣 (TOUCH_BUZZ_DIS=0)     │
 │  e1 使能复位  (RESET_EN=1)               │
 │  e0 禁止复位  (RESET_EN=0)               │
-│  rst 复位 C011 (需先执行 e1)              │
-│  q  退出                                  │
+│  rst 复位 C011 (需先执行 e1)              ││  boot 测试 Bootloader 跳转 (reset_en+reset+验证) ││  q  退出                                  │
 └──────────────────────────────────────────┘
 """
 
@@ -261,8 +305,11 @@ def interactive_mode(ser: serial.Serial):
         elif choice == 'rst':
             print("→ 发送 RESET...")
             print_result(cmd_reset(ser))
+        elif choice == 'boot':
+            print("→ Bootloader 跳转测试...")
+            print_result(cmd_bootloader_test(ser))
         else:
-            print("  未知命令, 请输入 r/t0/t1/e1/e0/rst/q")
+            print("  未知命令, 请输入 r/t0/t1/e1/e0/rst/boot/q")
 
 # ── 命令行模式 ──────────────────────────────────────────
 CMDS = {
@@ -272,6 +319,7 @@ CMDS = {
     "reset_en":  ("使能复位", lambda s: print_result(cmd_write_flags(s, FLAG_RESET_EN))),
     "reset_dis": ("禁止复位", lambda s: print_result(cmd_write_flags(s, 0x00))),
     "reset":     ("复位C011", lambda s: print_result(cmd_reset(s))),
+    "bootloader":("测试Bootloader跳转", lambda s: print_result(cmd_bootloader_test(s))),
 }
 
 # ── 入口 ────────────────────────────────────────────────

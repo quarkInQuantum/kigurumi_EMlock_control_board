@@ -1,0 +1,312 @@
+"""
+锁控板 C011 上位机串口测试程序
+===============================
+协议: UART 115200 8N1, 二进制帧, XOR 校验
+用法:
+  python uart_host_test.py COM3              # 交互模式
+  python uart_host_test.py COM3 read         # 读取一次状态
+  python uart_host_test.py COM3 touch_off    # 关闭触摸/蜂鸣
+  python uart_host_test.py COM3 touch_on     # 打开触摸/蜂鸣
+  python uart_host_test.py COM3 reset_en     # 使能复位
+  python uart_host_test.py COM3 reset        # 复位 C011 (进入 Bootloader)
+
+依赖: pip install pyserial
+"""
+
+import sys
+import time
+import struct
+import serial
+from typing import Tuple, Optional
+
+# ── 协议常量 ────────────────────────────────────────────
+HEADER_HOST  = 0x5A
+HEADER_C011  = 0xA5
+CMD_READ     = 0x01
+CMD_WRITE    = 0x02
+CMD_RESET    = 0x7F
+CMD_NAK      = 0x00
+
+# FLAGS 位
+FLAG_TOUCH_BUZZ_DIS = 0x01
+FLAG_LOCK_LEFT      = 0x02
+FLAG_LOCK_RIGHT     = 0x04
+FLAG_TPS2116_ST     = 0x08
+FLAG_BQ25173_CHG    = 0x10
+FLAG_DEEP_SLEEP     = 0x20
+FLAG_RESET_EN       = 0x40
+FLAG_RSVD           = 0x80
+
+FLAG_NAMES = {
+    FLAG_TOUCH_BUZZ_DIS: "触摸/蜂鸣关闭",
+    FLAG_LOCK_LEFT:      "左锁打开",
+    FLAG_LOCK_RIGHT:     "右锁打开",
+    FLAG_TPS2116_ST:     "USB 5V 供电",
+    FLAG_BQ25173_CHG:    "超级电容充电中",
+    FLAG_DEEP_SLEEP:     "深度睡眠",
+    FLAG_RESET_EN:       "复位允许",
+    FLAG_RSVD:           "(保留)",
+}
+
+# ── 帧操作 ─────────────────────────────────────────────
+def compute_xor(data: bytes) -> int:
+    x = 0
+    for b in data:
+        x ^= b
+    return x
+
+def build_frame(cmd: int, payload: bytes = b"") -> bytes:
+    """构建主机 → C011 请求帧"""
+    frame = bytes([HEADER_HOST, cmd, len(payload)]) + payload
+    return frame + bytes([compute_xor(frame)])
+
+def parse_response(raw: bytes) -> Optional[Tuple[int, int, bytes, int]]:
+    """
+    解析 C011 → 主机应答帧
+    返回 (cmd, datalen, data, xor_expected) 或 None
+    """
+    if len(raw) < 4:
+        return None
+    if raw[0] != HEADER_C011:
+        return None
+    cmd = raw[1]
+    datalen = raw[2]
+    if len(raw) < 4 + datalen:
+        return None
+    data = raw[3:3 + datalen]
+    xor_byte = raw[3 + datalen]
+    expected = compute_xor(raw[:3 + datalen])
+    return cmd, datalen, data, expected, xor_byte
+
+# ── 命令 ───────────────────────────────────────────────
+def cmd_read_status(ser: serial.Serial) -> dict:
+    """发送 READ_STATUS 并解析应答"""
+    frame = build_frame(CMD_READ)
+    ser.write(frame)
+    ser.flush()
+    time.sleep(0.15)  # 等待应答 (主循环 ~100ms + 处理)
+
+    raw = ser.read(ser.in_waiting or 16)
+    if not raw:
+        return {"error": "无应答 (超时)"}
+
+    result = parse_response(raw)
+    if result is None:
+        return {"error": f"帧解析失败, raw={raw.hex(' ')}"}
+
+    cmd, datalen, data, expected, actual = result
+
+    if cmd == CMD_NAK:
+        err_msgs = {0x01: "无效命令码", 0x02: "XOR校验错误",
+                    0x03: "RESET被禁止", 0x04: "帧超时"}
+        code = data[0] if datalen >= 1 else 0xFF
+        return {"error": f"NAK: {err_msgs.get(code, f'未知({code:02X})')}"}
+
+    if cmd != CMD_READ or datalen != 3:
+        return {"error": f"非预期应答: CMD={cmd:02X} LEN={datalen}"}
+
+    if expected != actual:
+        return {"error": f"XOR 错误: 期望{expected:02X}, 实际{actual:02X}"}
+
+    adc_h, adc_l, flags = data[0], data[1], data[2]
+    adc_value = ((adc_h << 4) | (adc_l >> 4)) & 0xFFF
+
+    return {
+        "adc_raw": adc_value,
+        "adc_h": adc_h,
+        "adc_l": adc_l,
+        "flags": flags,
+        "flags_decoded": decode_flags(flags),
+    }
+
+def cmd_write_flags(ser: serial.Serial, flags: int) -> dict:
+    """发送 WRITE_FLAGS 并解析应答"""
+    frame = build_frame(CMD_WRITE, bytes([flags]))
+    ser.write(frame)
+    ser.flush()
+    time.sleep(0.15)
+
+    raw = ser.read(ser.in_waiting or 16)
+    if not raw:
+        return {"error": "无应答"}
+
+    result = parse_response(raw)
+    if result is None:
+        return {"error": f"帧解析失败, raw={raw.hex(' ')}"}
+
+    cmd, datalen, data, expected, actual = result
+
+    if cmd == CMD_NAK:
+        code = data[0] if datalen >= 1 else 0xFF
+        return {"error": f"NAK: {code:02X}"}
+
+    if cmd != CMD_WRITE or datalen != 1:
+        return {"error": f"非预期应答: CMD={cmd:02X} LEN={datalen}"}
+
+    if expected != actual:
+        return {"error": f"XOR 错误: 期望{expected:02X}, 实际{actual:02X}"}
+
+    returned_flags = data[0]
+    return {
+        "written": flags & (FLAG_TOUCH_BUZZ_DIS | FLAG_RESET_EN),
+        "returned": returned_flags,
+        "flags_decoded": decode_flags(returned_flags),
+    }
+
+def cmd_reset(ser: serial.Serial) -> dict:
+    """发送 RESET (需提前设置 RESET_EN)"""
+    frame = build_frame(CMD_RESET)
+    ser.write(frame)
+    ser.flush()
+    time.sleep(0.15)
+
+    raw = ser.read(ser.in_waiting or 16)
+    if not raw:
+        return {"error": "无应答 (C011 可能已跳转 Bootloader)"}
+
+    result = parse_response(raw)
+    if result is None:
+        return {"error": f"帧解析失败, raw={raw.hex(' ')}"}
+
+    cmd, datalen, data, expected, actual = result
+
+    if cmd == CMD_NAK:
+        code = data[0] if datalen >= 1 else 0xFF
+        err_msgs = {0x01: "无效命令码", 0x02: "XOR校验错误",
+                    0x03: "RESET被禁止 (先发 reset_en)", 0x04: "帧超时"}
+        return {"error": f"NAK: {err_msgs.get(code, f'未知({code:02X})')}"}
+
+    if cmd != CMD_RESET:
+        return {"error": f"非预期应答: CMD={cmd:02X}"}
+
+    return {"ok": True, "msg": "C011 已应答, 正在跳转 System Memory Bootloader...",
+            "note": "串口即将断开, C011 进入固件更新模式"}
+
+# ── 解析 ───────────────────────────────────────────────
+def decode_flags(flags: int) -> list:
+    """将 flags 字节解码为可读字符串列表"""
+    result = []
+    for mask, name in FLAG_NAMES.items():
+        if flags & mask:
+            result.append(name)
+    if not result:
+        result.append("(全部为 0 — 正常状态)")
+    return result
+
+def print_result(result: dict):
+    """格式化打印结果"""
+    if "error" in result:
+        print(f"  ❌ 错误: {result['error']}")
+        return
+
+    if "adc_raw" in result:
+        print(f"  📊 ADC 原始值: {result['adc_raw']} (0x{result['adc_raw']:03X})")
+        print(f"     高字节={result['adc_h']:02X}, 低字节={result['adc_l']:02X}")
+        print(f"  🏷  FLAGS: 0x{result['flags']:02X} ({result['flags']:08b})")
+        for s in result["flags_decoded"]:
+            print(f"      • {s}")
+
+    elif "returned" in result:
+        print(f"  ✅ 写入完成, C011 回读 FLAGS=0x{result['returned']:02X}")
+        for s in result["flags_decoded"]:
+            print(f"      • {s}")
+
+    elif "ok" in result:
+        print(f"  ✅ {result['msg']}")
+        if "note" in result:
+            print(f"  ℹ  {result['note']}")
+
+# ── 交互模式 ────────────────────────────────────────────
+MENU = """
+┌──────────────────────────────────────────┐
+│      C011 锁控板 上位机测试工具           │
+├──────────────────────────────────────────┤
+│  r  读取状态 (READ_STATUS)               │
+│  t0 关闭触摸/蜂鸣 (TOUCH_BUZZ_DIS=1)     │
+│  t1 打开触摸/蜂鸣 (TOUCH_BUZZ_DIS=0)     │
+│  e1 使能复位  (RESET_EN=1)               │
+│  e0 禁止复位  (RESET_EN=0)               │
+│  rst 复位 C011 (需先执行 e1)              │
+│  q  退出                                  │
+└──────────────────────────────────────────┘
+"""
+
+def interactive_mode(ser: serial.Serial):
+    print(MENU)
+    while True:
+        try:
+            choice = input("> ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+
+        if choice == 'q':
+            break
+        elif choice == 'r':
+            print("→ 发送 READ_STATUS...")
+            print_result(cmd_read_status(ser))
+        elif choice == 't0':
+            print("→ 发送 WRITE_FLAGS (TOUCH_BUZZ_DIS=1)...")
+            # 先读取当前状态, 保留 RESET_EN
+            print_result(cmd_write_flags(ser, FLAG_TOUCH_BUZZ_DIS))
+        elif choice == 't1':
+            print("→ 发送 WRITE_FLAGS (TOUCH_BUZZ_DIS=0)...")
+            print_result(cmd_write_flags(ser, 0x00))
+        elif choice == 'e1':
+            print("→ 发送 WRITE_FLAGS (RESET_EN=1)...")
+            print_result(cmd_write_flags(ser, FLAG_RESET_EN))
+        elif choice == 'e0':
+            print("→ 发送 WRITE_FLAGS (RESET_EN=0)...")
+            print_result(cmd_write_flags(ser, 0x00))
+        elif choice == 'rst':
+            print("→ 发送 RESET...")
+            print_result(cmd_reset(ser))
+        else:
+            print("  未知命令, 请输入 r/t0/t1/e1/e0/rst/q")
+
+# ── 命令行模式 ──────────────────────────────────────────
+CMDS = {
+    "read":      ("读取状态", lambda s: print_result(cmd_read_status(s))),
+    "touch_off": ("关闭触摸", lambda s: print_result(cmd_write_flags(s, FLAG_TOUCH_BUZZ_DIS))),
+    "touch_on":  ("打开触摸", lambda s: print_result(cmd_write_flags(s, 0x00))),
+    "reset_en":  ("使能复位", lambda s: print_result(cmd_write_flags(s, FLAG_RESET_EN))),
+    "reset_dis": ("禁止复位", lambda s: print_result(cmd_write_flags(s, 0x00))),
+    "reset":     ("复位C011", lambda s: print_result(cmd_reset(s))),
+}
+
+# ── 入口 ────────────────────────────────────────────────
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__)
+        sys.exit(1)
+
+    port = sys.argv[1]
+    mode = sys.argv[2] if len(sys.argv) > 2 else "interactive"
+
+    print(f"打开串口 {port} (115200 8N1)...")
+    try:
+        ser = serial.Serial(port, 115200, timeout=0.5)
+        ser.reset_input_buffer()
+        ser.reset_output_buffer()
+    except Exception as e:
+        print(f"无法打开串口: {e}")
+        sys.exit(1)
+
+    print(f"已连接 {ser.name}\n")
+
+    try:
+        if mode == "interactive":
+            interactive_mode(ser)
+        elif mode in CMDS:
+            desc, func = CMDS[mode]
+            print(f"执行: {desc}")
+            func(ser)
+        else:
+            print(f"未知命令: {mode}")
+            print(f"可用命令: {', '.join(CMDS.keys())} 或 interactive")
+    finally:
+        ser.close()
+        print("串口已关闭")
+
+if __name__ == "__main__":
+    main()

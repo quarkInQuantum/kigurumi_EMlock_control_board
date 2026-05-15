@@ -57,17 +57,18 @@
 **应答帧** (C011 → 主机):
 
 ```
- HEADER   CMD    LEN   ADC_H    ADC_L    FLAGS   XOR
-  0xA5    0x01   0x03  [11:4]  [3:0,0]  [8bit]   异或
+ HEADER   CMD    LEN   ADC_H    ADC_L       FLAGS   XOR
+  0xA5    0x01   0x03  [11:4]  [3:0,0,T2,T1]  [8bit]   异或
 ```
 
 | 字段 | 说明 |
 |------|------|
 | `ADC_H` | 12 位 ADC 原始值的高 8 位 (bit[11:4]) |
-| `ADC_L` | 12 位 ADC 原始值的低 4 位, 存放在高半字节 (bit[3:0] << 4) |
+| `ADC_L` | bit[7:4]=ADC[3:0], bit[1]=TOUCH2(PA1), bit[0]=TOUCH1(PA0) |
 | `FLAGS` | 状态 / 控制标志字节 (见 §4) |
 
-> **ADC 还原**: `uint16_t adc = ((uint16_t)ADC_H << 4) | (ADC_L >> 4);`
+> **ADC 还原**: `uint16_t adc = ((uint16_t)ADC_H << 4) \| (ADC_L >> 4);`
+> **触摸读取**: `touch1 = ADC_L & 0x01;  touch2 = ADC_L & 0x02;`
 
 ---
 

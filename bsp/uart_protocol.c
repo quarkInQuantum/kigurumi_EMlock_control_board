@@ -42,6 +42,9 @@ static void UART_SendNak(uint8_t err_code)
 /* ── 命令分发 ────────────────────────────────────────── */
 static void UART_HandleRead(void)
 {
+    /* 触发一次 ADC 读取, 获得最新电池电压 */
+    ADC_ReadBattery();
+
     /* 组装应答: HEADER + CMD + LEN(3) + ADC_H + ADC_L + FLAGS + XOR */
     uint8_t resp[8];
     resp[0] = UART_HEADER_C011;

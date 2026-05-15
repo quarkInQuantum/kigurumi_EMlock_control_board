@@ -238,8 +238,10 @@ def adc_to_voltage(adc_raw: int) -> float:
     return round(v_in, 2)
 
 def adc_to_voltage_calibrated(adc_raw: int) -> float:
-    """根据三个校准点线性插值估算输入电压 (比固定公式更准)"""
-    cal = [(800, 6.0), (1012, 8.0), (1126, 9.0)]
+    """根据五点校准数据分段线性插值估算输入电压
+    校准点: 10V→1237, 9.5V→1184, 7.5V→960, 6.5V→850, 6.0V→792
+    """
+    cal = [(792, 6.0), (850, 6.5), (960, 7.5), (1184, 9.5), (1237, 10.0)]
     if adc_raw <= cal[0][0]:
         return round(adc_raw * cal[0][1] / cal[0][0], 2)
     if adc_raw >= cal[-1][0]:
@@ -250,7 +252,7 @@ def adc_to_voltage_calibrated(adc_raw: int) -> float:
         if r0 <= adc_raw <= r1:
             v = v0 + (v1 - v0) * (adc_raw - r0) / (r1 - r0)
             return round(v, 2)
-    return round(adc_raw * 9.0 / 1126.0, 2)  # fallback
+    return round(adc_raw * 10.0 / 1237.0, 2)  # fallback
 
 
 def decode_flags(flags: int) -> list:
@@ -299,9 +301,9 @@ MENU = """
 │  t1 打开触摸/蜂鸣 (TOUCH_BUZZ_DIS=0)     │
 │  e1 使能复位  (RESET_EN=1)               │
 │  e0 禁止复位  (RESET_EN=0)               │
-│  rst 复位 C011 (需先执行 e1)              │
-│  boot 测试 Bootloader 跳转 (reset_en+reset│
-│  q  退出                                  │
+│  rst 复位 C011 (需先执行 e1)             │
+│  boot 测试 Bootloader 跳转               │
+│  q  退出                                 │
 └──────────────────────────────────────────┘
 """
 

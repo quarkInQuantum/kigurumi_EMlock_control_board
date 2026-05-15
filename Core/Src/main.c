@@ -270,12 +270,11 @@ int main(void)
         BSP_Charger_Disable();
         LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
 
-        /* 睡眠前: 关闭 PA12 重映射, PA12 回到 GPIO 输入+上拉态, EXTI12 可唤醒 */
-        LL_SYSCFG_DisablePinRemap(LL_SYSCFG_PIN_RMP_PA12);
-
 #if DEBUG_FAST_IDLE
         LL_LPM_EnableSleep();
 #else
+        /* STOP0 前: 关闭 PA12 重映射, PA12 回到 GPIO 输入+上拉态, EXTI12 可唤醒 */
+        LL_SYSCFG_DisablePinRemap(LL_SYSCFG_PIN_RMP_PA12);
         LL_PWR_SetPowerMode(LL_PWR_MODE_STOP0);
         LL_PWR_EnableFlashPowerDownInStop();
         LL_LPM_EnableDeepSleep();
@@ -283,9 +282,11 @@ int main(void)
         LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
         __WFI();  // 等待触摸EXTI唤醒
 
-        /* 唤醒后: 恢复 PA12→PA10 USART1_RX 重映射 */
+        /* STOP0 唤醒后: 恢复 PA12→PA10 USART1_RX 重映射 */
+#if !DEBUG_FAST_IDLE
         LL_SYSCFG_EnablePinRemap(LL_SYSCFG_PIN_RMP_PA12);
-        uart_is_busy = false;
+        uart_is_busy = false;  /* 触发主循环重启 DMA 接收 */
+#endif
 
         // 从深度休眠唤醒: 检查是否串口唤醒
         if (uart_woke_from_deep_sleep) {
@@ -334,21 +335,21 @@ int main(void)
         if (uart_flags_reg & FLAG_RESET_EN) {
           CLEAR_BIT(uart_flags_reg, FLAG_RESET_EN);
         }
-        /* 睡眠前: 关闭 PA12 重映射, PA12 回到 GPIO 输入+上拉态, EXTI12 可唤醒 */
-        LL_SYSCFG_DisablePinRemap(LL_SYSCFG_PIN_RMP_PA12);
-
 #if DEBUG_FAST_IDLE
         LL_LPM_EnableSleep();
 #else
+        /* STOP0 前: 关闭 PA12 重映射, PA12 回到 GPIO 输入+上拉态, EXTI12 可唤醒 */
+        LL_SYSCFG_DisablePinRemap(LL_SYSCFG_PIN_RMP_PA12);
         LL_PWR_SetPowerMode(LL_PWR_MODE_STOP0);
         LL_PWR_EnableFlashPowerDownInStop();
         LL_LPM_EnableDeepSleep();
 #endif
         __WFI();  // 等待中断唤醒
-        /* 唤醒后: 恢复 PA12→PA10 USART1_RX 重映射 */
+        /* STOP0 唤醒后: 恢复 PA12→PA10 USART1_RX 重映射 */
+#if !DEBUG_FAST_IDLE
         LL_SYSCFG_EnablePinRemap(LL_SYSCFG_PIN_RMP_PA12);
         uart_is_busy = false;
-
+#endif
         ADC_ReadBattery();  // 唤醒后读取一次 9V 电池电压
         if (adc_battery_raw < 800) {  // 电池电压过低, 蜂鸣5次警告
           BSP_Buzzer_BeepTimes(5);

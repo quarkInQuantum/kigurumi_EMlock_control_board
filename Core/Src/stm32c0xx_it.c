@@ -229,9 +229,7 @@ void EXTI4_15_IRQHandler(void)
   if (LL_EXTI_IsActiveFallingFlag_0_31(LL_EXTI_LINE_12) != RESET)
   {
     LL_EXTI_ClearFallingFlag_0_31(LL_EXTI_LINE_12);
-    if (deep_sleep_active) {
-        uart_woke_from_deep_sleep = true;
-    }
+    uart_woke_from_deep_sleep = true;
     uart_is_busy = false;
   }
   /* USER CODE END EXTI4_15_IRQn 1 */

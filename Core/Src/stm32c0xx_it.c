@@ -62,6 +62,7 @@
 extern volatile bool touch1, touch2;
 extern volatile bool power_good;  // TPS2116 电源状态: true=5V_IN供电, false=电池供电
 extern volatile bool rtc_alarm_fired; // RTC闹钟触发标记
+extern volatile bool deep_sleep_active;  // 深度睡眠唤醒序列进行中, 禁止 UART 打断
 /* USER CODE END EV */
 
 /******************************************************************************/
@@ -300,6 +301,10 @@ void USART1_IRQHandler(void)
     UART_StopRxDma();
 
     if (rx_len > 0) {
+      /* 深度睡眠中被唤醒 → 标记, 主循环在发送完成后回到深睡 */
+      if (deep_sleep_active) {
+        uart_woke_from_deep_sleep = true;
+      }
       UART_ParseFrame(uart_rx_buf, rx_len);
       /* ParseFrame 内部会调用 UART_StartTxDma 发送应答,
          uart_is_busy 保持 true, 由 DMA TC ISR 清除       */

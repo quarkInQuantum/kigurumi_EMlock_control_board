@@ -280,33 +280,45 @@ int main(void)
         LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
         __WFI();  // 等待触摸EXTI唤醒
 
-        // 从深度休眠唤醒
-        deep_sleep_active = false;
-        touch1 = false;
-        touch2 = false;
-        rtc_alarm_fired = false;
+        // 从深度休眠唤醒: 检查是否串口唤醒
+        if (uart_woke_from_deep_sleep) {
+          uart_woke_from_deep_sleep = false;
 
-        ADC_ReadBattery();  // 唤醒后读取一次 9V 电池电压
-        if (adc_battery_raw < 800) {  // 电池电压过低, 蜂鸣5次警告
-          BSP_Buzzer_BeepTimes(5);
-        }
-
-        
-        // 重新使能充电
-        BSP_Charger_Enable();
-        LL_mDelay(50);
-
-        // 等待超级电容充满
-        while (BSP_Charger_IsCharging()) {
-          for (int i = 0; i < 10; i++) {
+          /* UART 唤醒: ISR 已处理帧并发送应答,
+             等待 DMA TX 完成后直接回到深睡 */
+          while (uart_is_busy) {
             LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
-            LL_mDelay(100);
           }
-        }
+          /* 继续循环 (deep_sleep_active 仍为 true),
+             下一次 sleep_counter>=10 直接重新进入深睡 */
+        } else {
+          /* 触摸唤醒: 执行完整的唤醒序列 */
+          deep_sleep_active = false;
+          touch1 = false;
+          touch2 = false;
+          rtc_alarm_fired = false;
 
-        // 蜂鸣3次提示
-        BSP_Buzzer_BeepTimes(3);
-        BSP_RTC_Alarm_SetDelta(IDLE_TIMEOUT_SEC);
+          ADC_ReadBattery();  // 唤醒后读取一次 9V 电池电压
+          if (adc_battery_raw < 800) {  // 电池电压过低, 蜂鸣5次警告
+            BSP_Buzzer_BeepTimes(5);
+          }
+
+          // 重新使能充电
+          BSP_Charger_Enable();
+          LL_mDelay(50);
+
+          // 等待超级电容充满
+          while (BSP_Charger_IsCharging()) {
+            for (int i = 0; i < 10; i++) {
+              LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
+              LL_mDelay(100);
+            }
+          }
+
+          // 蜂鸣3次提示
+          BSP_Buzzer_BeepTimes(3);
+          BSP_RTC_Alarm_SetDelta(IDLE_TIMEOUT_SEC);
+        }
       }
       else
       {

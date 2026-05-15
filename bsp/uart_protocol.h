@@ -34,9 +34,10 @@
 #define FLAG_WRITABLE_MASK   (FLAG_TOUCH_BUZZ_DIS | FLAG_RESET_EN)
 
 /* ── 共享变量 (ISR ↔ 主循环) ──────────────────────────── */
-extern volatile bool    uart_is_busy;        /* DMA 接收/发送进行中    */
-extern volatile uint8_t uart_flags_reg;      /* 8-bit 标志寄存器       */
-extern volatile bool    uart_reset_pending;  /* 待执行复位跳转(ISR用)  */
+extern volatile bool    uart_is_busy;              /* DMA 接收/发送进行中       */
+extern volatile uint8_t uart_flags_reg;            /* 8-bit 标志寄存器          */
+extern volatile bool    uart_reset_pending;        /* 待执行复位跳转(ISR用)     */
+extern volatile bool    uart_woke_from_deep_sleep; /* ISR: 深度睡眠中被 UART 唤醒 */
 
 /* ── 数据缓冲区 ──────────────────────────────────────── */
 extern uint8_t uart_rx_buf[UART_RX_BUF_SIZE];  /* DMA 接收缓冲区 */

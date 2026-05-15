@@ -4,9 +4,10 @@
 #include "bsp_lock.h"
 
 /* ── 共享变量定义 ─────────────────────────────────────── */
-volatile bool    uart_is_busy        = false;
-volatile uint8_t uart_flags_reg      = 0x00U;
-volatile bool    uart_reset_pending  = false;
+volatile bool    uart_is_busy               = false;
+volatile uint8_t uart_flags_reg             = 0x00U;
+volatile bool    uart_reset_pending         = false;
+volatile bool    uart_woke_from_deep_sleep  = false;
 
 uint8_t uart_rx_buf[UART_RX_BUF_SIZE];
 uint8_t uart_tx_buf[UART_TX_BUF_SIZE];

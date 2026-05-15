@@ -214,7 +214,7 @@ def cmd_bootloader_test(ser: serial.Serial) -> dict:
 
     print("  [3/4] 等待 C011 进入 System Memory Bootloader...")
     ser.reset_input_buffer()
-    time.sleep(0.8)
+    time.sleep(5)
 
     print("  [4/4] 发送 0x7F 验证 Bootloader 响应...")
     # STM32 bootloader protocol: 发送 0x7F 触发自动波特率检测, 应回复 0x79 (ACK)
@@ -291,7 +291,7 @@ def print_result(result: dict):
 # ── 交互模式 ────────────────────────────────────────────
 MENU = """
 ┌──────────────────────────────────────────┐
-│      C011 锁控板 上位机测试工具           │
+│      C011 锁控板 上位机测试工具          │
 ├──────────────────────────────────────────┤
 │  r  读取状态 (READ_STATUS)               │
 │  t0 关闭触摸/蜂鸣 (TOUCH_BUZZ_DIS=1)     │

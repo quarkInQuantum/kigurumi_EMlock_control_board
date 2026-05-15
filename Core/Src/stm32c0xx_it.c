@@ -225,7 +225,16 @@ void EXTI4_15_IRQHandler(void)
     /* USER CODE END LL_EXTI_LINE_6_RISING */
   }
   /* USER CODE BEGIN EXTI4_15_IRQn 1 */
-
+  /* PA12 EXTI12 下降沿: STOP0 串口唤醒, 清除 USART 错误并标记需要重新 DMA 接收 */
+  if (LL_EXTI_IsActiveFallingFlag_0_31(LL_EXTI_LINE_12) != RESET)
+  {
+    LL_EXTI_ClearFallingFlag_0_31(LL_EXTI_LINE_12);
+    /* STOP0 唤醒后首个字节会有帧错误 (起始位丢失), 清除 ORE/FE */
+    LL_USART_ClearFlag_ORE(USART1);
+    LL_USART_ClearFlag_FE(USART1);
+    LL_USART_ClearFlag_IDLE(USART1);
+    uart_is_busy = false;
+  }
   /* USER CODE END EXTI4_15_IRQn 1 */
 }
 

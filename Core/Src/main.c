@@ -175,10 +175,13 @@ int main(void)
     }
 
     // 空闲定时器重置条件: 触摸/锁打开/外部5V → 重设RTC闹钟
+    // 外部 5V 掉电 (USB 拔出): 主机已断开, 恢复触摸/蜂鸣功能
     if (touch1 || touch2 || power_good || !BSP_Lock_AllClosed()) {
         rtc_alarm_fired = false;
         LL_RTC_ClearFlag_ALRA(RTC);
         BSP_RTC_Alarm_SetDelta(IDLE_TIMEOUT_SEC);
+    } else {
+        CLEAR_BIT(uart_flags_reg, FLAG_TOUCH_BUZZ_DIS);
     }
 
     if (!(uart_flags_reg & FLAG_TOUCH_BUZZ_DIS))

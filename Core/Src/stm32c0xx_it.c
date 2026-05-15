@@ -307,6 +307,11 @@ void USART1_IRQHandler(void)
     UART_StopRxDma();
 
     if (rx_len > 0) {
+      /* DEBUG 模式 SLEEP: IDLE ISR 作为 UART 唤醒通知者
+         生产模式 STOP0: EXTI12 ISR 独占唤醒通知, IDLE 不干预 */
+      if (deep_sleep_active && DEBUG_FAST_IDLE) {
+        uart_woke_from_deep_sleep = true;
+      }
       UART_ParseFrame(uart_rx_buf, rx_len);
       /* ParseFrame 内部会调用 UART_StartTxDma 发送应答,
          uart_is_busy 保持 true, 由 DMA TC ISR 清除       */

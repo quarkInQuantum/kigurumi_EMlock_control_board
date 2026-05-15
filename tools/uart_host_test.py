@@ -1,4 +1,4 @@
-pyth"""
+"""
 锁控板 C011 上位机串口测试程序
 ===============================
 协议: UART 115200 8N1, 二进制帧, XOR 校验
@@ -228,6 +228,31 @@ def cmd_bootloader_test(ser: serial.Serial) -> dict:
         return {"error": "Bootloader 无响应 (超时) — 跳转可能失败"}
 
 # ── 解析 ───────────────────────────────────────────────
+def adc_to_voltage(adc_raw: int) -> float:
+    """将 ADC 12-bit 原始值转换为输入电源电压
+    硬件: 输入电源 → 1/11 电阻分压 → MCU ADC (Vref=3.3V)
+    校准点: 9V≈1126, 8V≈1012, 6V≈800
+    """
+    v_adc = adc_raw * 3.3 / 4096.0    # ADC 引脚电压
+    v_in  = v_adc * 11.0                # 反推输入电压 (1/11 分压)
+    return round(v_in, 2)
+
+def adc_to_voltage_calibrated(adc_raw: int) -> float:
+    """根据三个校准点线性插值估算输入电压 (比固定公式更准)"""
+    cal = [(800, 6.0), (1012, 8.0), (1126, 9.0)]
+    if adc_raw <= cal[0][0]:
+        return round(adc_raw * cal[0][1] / cal[0][0], 2)
+    if adc_raw >= cal[-1][0]:
+        return round(adc_raw * cal[-1][1] / cal[-1][0], 2)
+    for i in range(len(cal) - 1):
+        r0, v0 = cal[i]
+        r1, v1 = cal[i + 1]
+        if r0 <= adc_raw <= r1:
+            v = v0 + (v1 - v0) * (adc_raw - r0) / (r1 - r0)
+            return round(v, 2)
+    return round(adc_raw * 9.0 / 1126.0, 2)  # fallback
+
+
 def decode_flags(flags: int) -> list:
     """将 flags 字节解码为可读字符串列表"""
     result = []
@@ -245,8 +270,11 @@ def print_result(result: dict):
         return
 
     if "adc_raw" in result:
+        v_est  = adc_to_voltage(result['adc_raw'])
+        v_cal  = adc_to_voltage_calibrated(result['adc_raw'])
         print(f"  📊 ADC 原始值: {result['adc_raw']} (0x{result['adc_raw']:03X})")
         print(f"     高字节={result['adc_h']:02X}, 低字节={result['adc_l']:02X}")
+        print(f"  🔋 输入电压: {v_est}V (公式估算) / {v_cal}V (校准估算)")
         print(f"  🏷  FLAGS: 0x{result['flags']:02X} ({result['flags']:08b})")
         for s in result["flags_decoded"]:
             print(f"      • {s}")
@@ -271,7 +299,9 @@ MENU = """
 │  t1 打开触摸/蜂鸣 (TOUCH_BUZZ_DIS=0)     │
 │  e1 使能复位  (RESET_EN=1)               │
 │  e0 禁止复位  (RESET_EN=0)               │
-│  rst 复位 C011 (需先执行 e1)              ││  boot 测试 Bootloader 跳转 (reset_en+reset+验证) ││  q  退出                                  │
+│  rst 复位 C011 (需先执行 e1)              │
+│  boot 测试 Bootloader 跳转 (reset_en+reset│
+│  q  退出                                  │
 └──────────────────────────────────────────┘
 """
 

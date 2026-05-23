@@ -104,7 +104,8 @@ int main(void)
   LL_SYSCFG_EnablePinRemap(LL_SYSCFG_PIN_RMP_PA12);
 
   /* USER CODE BEGIN Init */
-
+  /* ── Bootloader 跳转检测: 若 PWR BKP 含 magic, 跳转 System Memory ── */
+  UART_Bootloader_CheckAndJump();
   /* USER CODE END Init */
 
   /* Configure the system clock */

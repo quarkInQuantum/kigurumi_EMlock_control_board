@@ -242,10 +242,24 @@ void UART_JumpToBootloader(void)
 {
     uart_reset_pending = false;
 
-    __disable_irq();
+    /* 写入 magic value 到 PWR Backup Register,
+       NVIC_SystemReset() 复位后由 UART_Bootloader_CheckAndJump() 检测 */
+    LL_PWR_BKP_SetRegister(LL_PWR_BKP_DR0, BOOTLOADER_MAGIC);
+    NVIC_SystemReset();
+    /* never reach */
+    while (1) {}
+}
 
-    /* 恢复 HSI 48MHz 默认时钟 */
-    (void)LL_RCC_DeInit();
+void UART_Bootloader_CheckAndJump(void)
+{
+    if (LL_PWR_BKP_GetRegister(LL_PWR_BKP_DR0) != BOOTLOADER_MAGIC) {
+        return;  /* 正常启动 */
+    }
+
+    /* 清除 magic, 防止下次复位再次跳转 */
+    LL_PWR_BKP_SetRegister(LL_PWR_BKP_DR0, 0x0000U);
+
+    __disable_irq();
 
     /* STM32C0 System Memory 起始地址 */
     uint32_t sysmem_base = 0x1FFF0000UL;

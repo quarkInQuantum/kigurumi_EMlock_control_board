@@ -43,10 +43,14 @@ extern volatile bool    uart_woke_from_deep_sleep; /* ISR: 深度睡眠中被 UA
 extern uint8_t uart_rx_buf[UART_RX_BUF_SIZE];  /* DMA 接收缓冲区 */
 extern uint8_t uart_tx_buf[UART_TX_BUF_SIZE];  /* ISR 组装的发送缓冲区 */
 
+/* ── Bootloader 跳转 ────────────────────────────────── */
+#define BOOTLOADER_MAGIC     0x5A5AU   /* PWR BKP 寄存器 magic value */
+
 /* ── API ─────────────────────────────────────────────── */
 void UART_StartRxDma(void);                   /* 启动 DMA 接收 + IDLE 中断   */
 void UART_UpdateHardwareFlags(void);          /* 刷新 flags_reg bit1~5 硬件值 */
-void UART_JumpToBootloader(void);             /* 复位跳转 System Memory       */
+void UART_JumpToBootloader(void);             /* 写 BKP magic + NVIC_SystemReset */
+void UART_Bootloader_CheckAndJump(void);      /* 复位后 early-init 检测并跳转  */
 
 /* ── ISR 调用的内部函数 ───────────────────────────────── */
 void UART_StopRxDma(void);                    /* 停止接收 DMA                */

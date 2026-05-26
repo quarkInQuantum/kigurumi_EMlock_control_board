@@ -218,6 +218,8 @@ int main(void)
         // STAT=HIGH=充电中 (超级电容未就绪), 额外蜂鸣一次提示用户等待
         if (BSP_Charger_IsCharging())
         {
+          LL_mDelay(100);    //延时以区分第2次蜂鸣与第3次蜂鸣
+          LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);       // 喂狗
           BSP_Buzzer_BeepTimes(1);
         }
 
@@ -322,7 +324,8 @@ int main(void)
           rtc_alarm_fired = false;
 
           ADC_ReadBattery();  // 唤醒后读取一次 9V 电池电压
-          if (adc_battery_raw < 800) {  // 电池电压过低, 蜂鸣5次警告
+          if (adc_battery_raw < 800) {  // 电池电压过低, 蜂鸣5次警告，并重置 TOUCH_BUZZ_DIS
+            CLEAR_BIT(uart_flags_reg, FLAG_TOUCH_BUZZ_DIS);
             BSP_Buzzer_BeepTimes(5);
           }
 
@@ -366,7 +369,8 @@ int main(void)
         uart_is_busy = false;
 #endif
         ADC_ReadBattery();  // 唤醒后读取一次 9V 电池电压
-        if (adc_battery_raw < 800) {  // 电池电压过低, 蜂鸣5次警告
+        if (adc_battery_raw < 800) {  // 电池电压过低, 蜂鸣5次警告，并重置 TOUCH_BUZZ_DIS
+          CLEAR_BIT(uart_flags_reg, FLAG_TOUCH_BUZZ_DIS);
           BSP_Buzzer_BeepTimes(5);
         }
       }

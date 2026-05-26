@@ -1,0 +1,83 @@
+THIRD-PARTY NOTICES
+===================
+
+This project includes or is derived from the following third-party software
+components. Each component retains its original license. The original license
+text can be found at the paths indicated below.
+
+
+1. STM32C0xx LL (Low-Layer) Drivers
+-----------------------------------
+  Location:  Drivers/STM32C0xx_HAL_Driver/
+  Copyright: Copyright (c) 2022 STMicroelectronics. All rights reserved.
+  License:   BSD-3-Clause
+  Reference: Drivers/STM32C0xx_HAL_Driver/LICENSE.txt
+  URL:       https://opensource.org/licenses/BSD-3-Clause
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+  1. Redistributions of source code must retain the above copyright notice,
+     this list of conditions and the following disclaimer.
+  2. Redistributions in binary form must reproduce the above copyright notice,
+     this list of conditions and the following disclaimer in the documentation
+     and/or other materials provided with the distribution.
+  3. Neither the name of STMicroelectronics nor the names of its contributors
+     may be used to endorse or promote products derived from this software
+     without specific prior written permission.
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE
+  LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR
+  CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF
+  SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+  INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+  CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE)
+  ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE
+  POSSIBILITY OF SUCH DAMAGE.
+
+
+2. CMSIS (Cortex Microcontroller Software Interface Standard)
+-------------------------------------------------------------
+  Location:  Drivers/CMSIS/
+  Copyright: Copyright (c) 2009-2022 ARM Limited. All rights reserved.
+  License:   Apache License 2.0
+  Reference: Drivers/CMSIS/LICENSE.txt
+  URL:       http://www.apache.org/licenses/LICENSE-2.0
+
+
+3. STM32CubeMX Generated Code
+-------------------------------
+  Location:  Core/Inc/*.h, Core/Src/*.c (excluding USER CODE sections)
+             startup_stm32c011xx.s
+  Copyright: Copyright (c) 2026 STMicroelectronics. All rights reserved.
+  License:   Redistributable as part of end-user application under the
+             STM32Cube software license terms. When distributed outside of
+             an STM32Cube software package, BSD-3-Clause terms apply.
+             See also: https://www.st.com/en/embedded-software/stm32cubec0.html
+
+  The USER CODE sections (between /* USER CODE BEGIN */ and /* USER CODE END */
+  markers) within these files are original user code and are covered by the
+  MIT license in the root LICENSE file.
+
+
+4. STM32C011xx GCC Linker Scripts and Startup
+----------------------------------------------
+  Location:  STM32C011XX_FLASH.ld, STM32C011XX_APP.ld (user-modified from
+             STM32CubeMX template)
+             startup_stm32c011xx.s (STMicroelectronics original)
+
+
+SUMMARY
+-------
+| Component                  | License         | Copyright Holder    |
+|----------------------------|----------------|---------------------|
+| bsp/ (user code)           | MIT            | quarkInQuantum      |
+| tools/ (user code)         | MIT            | quarkInQuantum      |
+| docs/ (user code)          | MIT            | quarkInQuantum      |
+| Bootloader/ (user code)    | MIT            | quarkInQuantum      |
+| Core/ USER CODE sections   | MIT            | quarkInQuantum      |
+| STM32C0xx LL Drivers       | BSD-3-Clause   | STMicroelectronics  |
+| CMSIS                      | Apache 2.0     | ARM Limited         |
+| CubeMX-generated code      | ST / BSD-3     | STMicroelectronics  |

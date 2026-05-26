@@ -6,7 +6,7 @@
 **
 **  Author		: STM32CubeMX
 **
-**  Abstract    : Linker script for STM32C011F4Px series
+**  Abstract    : Linker script for STM32C011F6Px series
 **                32Kbytes FLASH and 6Kbytes RAM
 **
 **                Set heap size, stack size and stack location according

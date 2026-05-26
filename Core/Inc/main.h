@@ -64,7 +64,11 @@ extern "C" {
 
 /* Exported macro ------------------------------------------------------------*/
 /* USER CODE BEGIN EM */
-#define DEBUG_FAST_IDLE  0   /* 置1: 调试模式(跳过WWDG使能, 1分钟超时); 置0: 生产模式 */
+/** @brief 调试快速空闲宏
+  *        置 1: 调试模式 — 使用 SLEEP 模式、1 分钟空闲超时、不使能 WWDG
+  *        置 0: 生产模式 — 使用 STOP0 低功耗模式、8 小时空闲超时、使能 WWDG
+  */
+#define DEBUG_FAST_IDLE  0
 /* USER CODE END EM */
 
 /* Exported functions prototypes ---------------------------------------------*/
@@ -108,7 +112,12 @@ void Error_Handler(void);
 #endif
 
 /* USER CODE BEGIN Private defines */
-/* WWDG: PCLK=1.5MHz, 分频128, counter=0x42时超时约1.05s */
+/** @brief WWDG 重装载计数器值
+  *   WWDG 时钟 = PCLK1 = 1.5MHz
+  *   预分频 = 128 → WWDG tick = 4096 × 128 / 1.5MHz ≈ 349.5ms
+  *   window = 0x7F (允许任意时刻刷新)
+  *   counter = 0x42 (66) → 超时 ≈ (127 - 66) × 349.5ms ≈ 1.05s
+  */
 #define APP_WWDG_RELOAD_COUNTER  0x42U
 
 /* USER CODE END Private defines */

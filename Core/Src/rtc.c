@@ -21,7 +21,30 @@
 #include "rtc.h"
 
 /* USER CODE BEGIN 0 */
-
+/**
+  ******************************************************************************
+  * @defgroup RTC_Configuration RTC 实时时钟配置摘要
+  * @brief   MX_RTC_Init() 使用 LSI (32kHz) 作为 RTC 时钟源, 配置 Alarm A 用于空闲超时
+  *
+  * @section RTC_Clock RTC 时钟源
+  *   - LSI = 32kHz, 异步预分频 = 127, 同步预分频 = 255
+  *   - ck_spre = 32kHz / ((127+1) × (255+1)) = 0.9766 Hz ≈ 1 秒/次
+  *
+  * @section RTC_Alarm 闹钟配置
+  *   - Alarm A: 通过 @ref BSP_RTC_Alarm_SetDelta() 在运行中动态设置
+  *   - 初始状态: 使用 LL_RTC_ALMA_MASK_ALL 屏蔽所有字段, 由主逻辑激活
+  *   - 闹钟屏蔽: 日期/星期字段始终屏蔽, 仅使用时分秒匹配, 支持跨午夜
+  *   - 闹钟中断: ALRAIE 使能 (受 RTC 写保护管理)
+  *   - 闹钟上拉: 禁用 (节省功耗)
+  *
+  * @section RTC_Backup 备份域
+  *   - 备份域由 LSI 供电, 复位时通过 ForceBackupDomainReset() 重新初始化
+  *   - PWR_BKP_DR0 用于存储 Bootloader magic value
+  *
+  * @section NVIC_Priority NVIC 优先级
+  *   - RTC_IRQn (Pri=0): 闹钟中断最高优先级响应
+  ******************************************************************************
+  */
 /* USER CODE END 0 */
 
 /* RTC init function */

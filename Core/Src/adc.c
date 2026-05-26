@@ -21,7 +21,30 @@
 #include "adc.h"
 
 /* USER CODE BEGIN 0 */
-volatile uint16_t adc_battery_raw = 0;  /* 9V 电池经分压后 ADC1_IN2 的原始读数 (12-bit 右对齐) */
+/**
+  ******************************************************************************
+  * @defgroup ADC_Configuration ADC1 模数转换配置摘要
+  * @brief   通过 CubeMX 生成的 MX_ADC1_Init() 配置 ADC1_IN2 用于 9V 电池电压采样
+  *
+  * @section ADC_Hardware 硬件连接
+  *   - 9V 电池 → 电阻分压网络 → PA2 (ADC1_IN2)
+  *   - 采样通道: ADC_CHANNEL_2
+  *
+  * @section ADC_Config_Summary 配置摘要
+  *   | 参数          | 值                    | 说明                      |
+  *   |--------------|----------------------|---------------------------|
+  *   | 时钟         | SYSCLK / 1           | ADC 时钟 = 1.5MHz         |
+  *   | 分辨率       | 12-bit               | 右对齐                     |
+  *   | 采样时间     | 79.5 cycles          | 约 53us, 适合高阻抗分压输入 |
+  *   | 触发源       | 软件触发              | SWSTART 单次转换            |
+  *   | 扫描模式     | 禁用                  | 仅通道2                     |
+  *   | 连续模式     | 禁用                  | 单次转换, 完成后关 ADC 省电   |
+  *   | DMA          | 禁用                  | 直接读取 ADC_DR             |
+  *   | 低功耗模式   | 禁用                  | LP_MODE_NONE               |
+  ******************************************************************************
+  */
+/** @brief 9V 电池经分压后 ADC1_IN2 的原始读数 (12-bit 右对齐) */
+volatile uint16_t adc_battery_raw = 0;
 /* USER CODE END 0 */
 
 /* ADC1 init function */

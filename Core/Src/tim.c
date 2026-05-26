@@ -21,7 +21,28 @@
 #include "tim.h"
 
 /* USER CODE BEGIN 0 */
-
+/**
+  ******************************************************************************
+  * @defgroup TIM_Configuration TIM14 定时器配置摘要
+  * @brief   MX_TIM14_Init() 配置 TIM14_CH1 (PA4) 为蜂鸣器 PWM 输出
+  *
+  * @section TIM14_Config_Summary 配置摘要
+  *   | 参数          | 值                          | 说明                    |
+  *   |--------------|-----------------------------|-------------------------|
+  *   | 时钟         | APB1 = 1.5MHz               | TIM14 挂 APB2          |
+  *   | 预分频       | 0 (÷1)                      | TIM14_CNT 时钟 = 1.5MHz |
+  *   | 自动重装载   | 1499 (ARR = 1500-1)         | PWM 频率 = 1.5MHz/1500 = 1kHz |
+  *   | 计数模式     | 向上计数                     |                         |
+  *   | PWM 模式     | PWM 模式 1                  | CNT<CCR=HIGH, CNT>=CCR=LOW |
+  *   | 输出极性     | 高电平有效                   |                         |
+  *   | 占空比       | 动态设定 (默认 CCR=0, 静音)  | 50% 时 BSP_Buzzer_BeepTimes() 设 CCR=750 |
+  *   | 通道         | CH1 → PA4 (AF4)            | 推挽输出, 无上下拉        |
+  *
+  * @section TIM14_Power 功耗管理
+  *   - 空闲时: 主循环关闭 TIM14 时钟 (LL_APB2_GRP1_DisableClock) 以节省功耗
+  *   - 蜂鸣时: BSP_Buzzer_BeepTimes() 临时使能时钟 → PWM 输出 → 关闭时钟
+  ******************************************************************************
+  */
 /* USER CODE END 0 */
 
 /* TIM14 init function */

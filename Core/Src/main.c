@@ -44,10 +44,14 @@
 /* Private define ------------------------------------------------------------*/
 /* USER CODE BEGIN PD */
 
+/** @brief 空闲超时进入深度休眠的秒数
+  *   DEBUG_FAST_IDLE = 1: 60 秒 (调试模式下快速触发)
+  *   DEBUG_FAST_IDLE = 0: 28800 秒 (8 小时, 生产模式)
+  */
 #if DEBUG_FAST_IDLE
 #define IDLE_TIMEOUT_SEC   60
 #else
-#define IDLE_TIMEOUT_SEC   28800  /* 8小时 */
+#define IDLE_TIMEOUT_SEC   28800
 #endif
 /* USER CODE END PD */
 
@@ -59,13 +63,20 @@
 /* Private variables ---------------------------------------------------------*/
 
 /* USER CODE BEGIN PV */
-volatile bool touch1 = false;       // TOUCH1 触摸状态 (PA0), EXTI 中断置位
-volatile bool touch2 = false;       // TOUCH2 触摸状态 (PA1), EXTI 中断置位
-volatile bool power_good = false;   // TPS2116 电源状态 (PA6): true=USB_5V供电, false=电池供电
-bool beep_status = false;  // 蜂鸣器已响标记, 防止单次触摸时重复触发
-uint16_t sleep_counter = 0; // STOP 模式延时计数, 每 100ms 递增, >=10 进入低功耗
-volatile bool rtc_alarm_fired = false; // RTC闹钟触发标记, ISR置位
-bool deep_sleep_active = false;  // 是否刚从深度休眠唤醒
+/** @brief TOUCH1 触摸状态 (PA0), EXTI 中断置位/清零 */
+volatile bool touch1 = false;
+/** @brief TOUCH2 触摸状态 (PA1), EXTI 中断置位/清零 */
+volatile bool touch2 = false;
+/** @brief TPS2116 电源选择状态 (PA6): true = USB_5V 供电, false = 电池供电 */
+volatile bool power_good = false;
+/** @brief 蜂鸣器已响标记, 防止单次触摸时重复触发 */
+bool beep_status = false;
+/** @brief STOP 模式空闲延迟计数, 每 100ms 递增 1, >=10 进入低功耗 */
+uint16_t sleep_counter = 0;
+/** @brief RTC 闹钟触发标记, RTC ISR 置位 */
+volatile bool rtc_alarm_fired = false;
+/** @brief 深度休眠唤醒标记, true 表示刚从深度休眠唤醒(串口可打断进入) */
+bool deep_sleep_active = false;
 
 /* USER CODE END PV */
 

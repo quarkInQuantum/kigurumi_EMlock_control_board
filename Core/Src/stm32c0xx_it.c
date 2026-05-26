@@ -53,16 +53,45 @@
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+/**
+  ******************************************************************************
+  * @defgroup ISR_Handlers 中断服务例程 (ISR) 摘要
+  * @brief   本文件包含所有外设中断处理函数, 是主循环与硬件事件之间的桥梁
+  *
+  * @section ISR_Overview 中断概览
+  *   | ISR                        | 功能                                      | 更新变量               |
+  *   |----------------------------|------------------------------------------|-----------------------|
+  *   | EXTI0_1_IRQHandler        | PA0/PA1 双沿检测, 更新 touch1/touch2     | touch1, touch2        |
+  *   | EXTI4_15_IRQHandler       | PA6 双沿检测 + PA12 下降沿深睡唤醒         | power_good,           |
+  *   |                            |                                          | uart_woke_from_deep_sleep |
+  *   | RTC_IRQHandler            | 闹钟 A 触发, 设置空闲超时标记              | rtc_alarm_fired       |
+  *   | USART1_IRQHandler         | IDLE 帧接收完成 + ORE/FE/NE 错误处理       | (调用 UART_ParseFrame) |
+  *   | DMA1_Channel2_3_IRQHandler| TX DMA (CH3) 完成 → 清 busy + 复位跳转检查 | uart_is_busy         |
+  *
+  * @section ISR_Priority NVIC 优先级配置 (全部 Pri=0)
+  *   - 所有用户 ISR 使用相同优先级 (0), 不嵌套
+  *   - SysTick 优先级 3 (最低), 仅用于 LL_mDelay 轮询, 不产生中断
+  ******************************************************************************
+  */
 /* USER CODE END 0 */
 
 /* External variables --------------------------------------------------------*/
 
 /* USER CODE BEGIN EV */
+/** @addtogroup ISR_External_Variables 中断服务例程引用的外部变量
+  * @{
+  */
+/** @brief TOUCH1/TOUCH2 触摸状态, 由 EXTI0_1_IRQHandler() 双沿中断更新 */
 extern volatile bool touch1, touch2;
-extern volatile bool power_good;  // TPS2116 电源状态: true=5V_IN供电, false=电池供电
-extern volatile bool rtc_alarm_fired; // RTC闹钟触发标记
-extern volatile bool deep_sleep_active;  // 深度睡眠唤醒序列进行中, 禁止 UART 打断
+/** @brief TPS2116 电源选择状态 (PA6), true = USB_5V 供电, false = 电池供电, 由 EXTI4_15_IRQHandler() 更新 */
+extern volatile bool power_good;
+/** @brief RTC 闹钟触发标记, 由 RTC_IRQHandler() 置位, 主循环检测后清零 */
+extern volatile bool rtc_alarm_fired;
+/** @brief 深度休眠唤醒标记, 置位期间 UART ISR 仅设置唤醒通知位而不解析帧 */
+extern volatile bool deep_sleep_active;
+/**
+  * @}
+  */
 /* USER CODE END EV */
 
 /******************************************************************************/

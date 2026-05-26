@@ -21,7 +21,40 @@
 #include "usart.h"
 
 /* USER CODE BEGIN 0 */
-
+/**
+  ******************************************************************************
+  * @defgroup USART_Configuration USART1 UART 配置摘要
+  * @brief   MX_USART1_UART_Init() 配置 USART1 用于 115200bps 双向通信, 搭配 DMA 使用
+  *
+  * @section USART1_Hardware 硬件连接
+  *   - TX: PA9  (默认引脚), PA11 (remap后, AF1)
+  *   - RX: PA10 (默认引脚), PA12 (remap后, AF1)
+  *   - 使用 SYSCFG PIN_RMP_PA11/PA12 重映射, 将 USART1_TX/RX 功能从 PA9/PA10 移至 PA11/PA12
+  *   - PA12 remap 在 STOP0 进入前关闭, 唤醒后恢复 (PA12 兼做 EXTI12 唤醒源)
+  *
+  * @section USART1_Config_Summary 配置摘要
+  *   | 参数          | 值                     | 说明                          |
+  *   |--------------|------------------------|-------------------------------|
+  *   | 时钟         | SYSCLK = 1.5MHz       | USART1 时钟源                  |
+  *   | 波特率       | 115200                | 8 倍过采样                     |
+  *   | 数据位       | 8-bit                 |                               |
+  *   | 停止位       | 1                     |                               |
+  *   | 校验位       | 无                     |                               |
+  *   | 流控         | 无                     |                               |
+  *   | 过采样       | 8                     |                               |
+  *   | 预分频       | DIV1                  |                               |
+  *   | FIFO         | 禁用                   | 阈值设为 1/8 (不使用)           |
+  *   | 方向         | TX + RX               | 全双工                         |
+  *
+  * @section USART1_DMA DMA 配置 (在 MX_USART1_UART_Init 中完成)
+  *   - CH2 RX: 外设→存储器, NORMAL, BYTE, MEM_INC, 优先级 LOW
+  *   - CH3 TX: 存储器→外设, NORMAL, BYTE, MEM_INC, 优先级 LOW, TC 中断使能
+  *
+  * @section USART1_Interrupts 中断配置
+  *   - USART1_IRQn (Pri=0): IDLE 中断检测帧结束 + ORE/FE/NE 错误处理
+  *   - DMA1_Channel2_3_IRQn (Pri=0): TX DMA 传输完成 (TC3)
+  ******************************************************************************
+  */
 /* USER CODE END 0 */
 
 /* USART1 init function */

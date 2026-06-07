@@ -184,9 +184,9 @@ void MX_GPIO_Init(void)
   LL_EXTI_SetEXTISource(LL_EXTI_CONFIG_PORTA, LL_EXTI_CONFIG_LINE12);
 
   /* EXTI interrupt init*/
-  NVIC_SetPriority(EXTI0_1_IRQn, 0);
+  NVIC_SetPriority(EXTI0_1_IRQn, 2);
   NVIC_EnableIRQ(EXTI0_1_IRQn);
-  NVIC_SetPriority(EXTI4_15_IRQn, 0);
+  NVIC_SetPriority(EXTI4_15_IRQn, 3);
   NVIC_EnableIRQ(EXTI4_15_IRQn);
 
 }

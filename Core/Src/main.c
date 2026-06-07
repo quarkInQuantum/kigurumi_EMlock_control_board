@@ -38,7 +38,7 @@
 
 /* Private typedef -----------------------------------------------------------*/
 /* USER CODE BEGIN PTD */
-
+GPIO_TypeDef* const temp = GPIOA;
 /* USER CODE END PTD */
 
 /* Private define ------------------------------------------------------------*/
@@ -88,6 +88,22 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+
+/** @brief GPIO 重同步 touch flag 与物理电平
+  *         矫正 EXTI 下降沿中断丢失导致的 "flag 卡高" 漂移.
+  *         仅单向纠偏: flag=1 且 GPIO=0 时清零; 不主动置位.
+  * @param  flag 待同步的 volatile bool 指针 (touch1 / touch2)
+  * @param  port GPIO 端口 (如 TOUCH1_GPIO_Port)
+  * @param  pin  GPIO 引脚位掩码 (如 TOUCH1_Pin)
+  */
+static inline void touch_sync(volatile bool *flag, GPIO_TypeDef *port, uint32_t pin)
+{
+    if (*flag) {
+        if ((LL_GPIO_ReadInputPort(port) & pin) == 0U) {
+            *flag = false;
+        }
+    }
+}
 
 /* USER CODE END 0 */
 
@@ -186,6 +202,10 @@ int main(void)
       UART_StartRxDma();
     }
 
+    // GPIO 重同步: 矫正 EXTI 下降沿中断丢失导致的 touch flag 卡高
+    touch_sync(&touch1, TOUCH1_GPIO_Port, TOUCH1_Pin);
+    touch_sync(&touch2, TOUCH2_GPIO_Port, TOUCH2_Pin);
+
     // 空闲定时器重置条件: 触摸/锁打开/外部5V → 重设RTC闹钟
     // 外部 5V 掉电 (USB 拔出): 主机已断开, 恢复触摸/蜂鸣功能
     if (touch1 || touch2 || power_good || !BSP_Lock_AllClosed()) {
@@ -227,6 +247,8 @@ int main(void)
         for (int i = 0; i < 10; i++)
         {
           LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);  // 每 100ms 刷新 WWDG
+          touch_sync(&touch1, TOUCH1_GPIO_Port, TOUCH1_Pin);
+          touch_sync(&touch2, TOUCH2_GPIO_Port, TOUCH2_Pin);
           if (!touch1 || !touch2)
           {
             touch1 = false;

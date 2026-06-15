@@ -76,7 +76,7 @@ uint16_t sleep_counter = 0;
 /** @brief RTC 闹钟触发标记, RTC ISR 置位 */
 volatile bool rtc_alarm_fired = false;
 /** @brief 深度休眠唤醒标记, true 表示刚从深度休眠唤醒(串口可打断进入) */
-bool deep_sleep_active = false;
+volatile bool deep_sleep_active = false;
 
 /* USER CODE END PV */
 
@@ -213,7 +213,9 @@ int main(void)
         LL_RTC_ClearFlag_ALRA(RTC);
         BSP_RTC_Alarm_SetDelta(IDLE_TIMEOUT_SEC);
     } else {
+        NVIC_DisableIRQ(USART1_IRQn);
         CLEAR_BIT(uart_flags_reg, FLAG_TOUCH_BUZZ_DIS);
+        NVIC_EnableIRQ(USART1_IRQn);
     }
 
     if (!(uart_flags_reg & FLAG_TOUCH_BUZZ_DIS))
@@ -259,7 +261,7 @@ int main(void)
         }
 
         // STAT=LOW=充电完成 (超级电容就绪), 连续稳定低电平后执行开锁
-        if (touch1 && touch2 && BSP_Charger_IsChargeDone() && touch1 && touch2)
+        if (touch1 && touch2 && BSP_Charger_IsChargeDone())
         {
           touch1 = false;
           touch2 = false;
@@ -301,10 +303,12 @@ int main(void)
         // --- 深度休眠: 8小时无活动, 电池供电, 锁关闭 ---
         deep_sleep_active = true;
         // 深度休眠前重置 TOUCH_BUZZ_DIS, 防止主机断开后用户无法唤醒交互
+        NVIC_DisableIRQ(USART1_IRQn);
         CLEAR_BIT(uart_flags_reg, FLAG_TOUCH_BUZZ_DIS);
         if (uart_flags_reg & FLAG_RESET_EN) {
           CLEAR_BIT(uart_flags_reg, FLAG_RESET_EN);
         }
+        NVIC_EnableIRQ(USART1_IRQn);
         // 关闭充电以节省功耗
         BSP_Charger_Disable();
         LL_APB2_GRP1_DisableClock(LL_APB2_GRP1_PERIPH_TIM14);
@@ -332,9 +336,16 @@ int main(void)
           uart_woke_from_deep_sleep = false;
 
           /* UART 唤醒: ISR 已处理帧并发送应答,
-             等待 DMA TX 完成后直接回到深睡 */
-          while (uart_is_busy) {
-            LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
+             等待 DMA TX 完成后直接回到深睡 (超时 500ms 防止 DMA 卡死) */
+          {
+            uint32_t tx_timeout = 0;
+            while (uart_is_busy) {
+              LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
+              if (++tx_timeout > 500000) {
+                uart_is_busy = false;
+                break;
+              }
+            }
           }
           /* 继续循环 (deep_sleep_active 仍为 true),
              下一次 sleep_counter>=10 直接重新进入深睡 */
@@ -347,7 +358,9 @@ int main(void)
 
           ADC_ReadBattery();  // 唤醒后读取一次 9V 电池电压
           if (adc_battery_raw < 800) {  // 电池电压过低, 蜂鸣5次警告，并重置 TOUCH_BUZZ_DIS
+            NVIC_DisableIRQ(USART1_IRQn);
             CLEAR_BIT(uart_flags_reg, FLAG_TOUCH_BUZZ_DIS);
+            NVIC_EnableIRQ(USART1_IRQn);
             BSP_Buzzer_BeepTimes(5);
           }
 
@@ -355,11 +368,17 @@ int main(void)
           BSP_Charger_Enable();
           LL_mDelay(50);
 
-          // 等待超级电容充满
+          // 等待超级电容充满 (超时 300s = 5 分钟, 防止 STAT 卡高导致永久阻塞)
+          int charge_timeout = 0;
           while (BSP_Charger_IsCharging()) {
             for (int i = 0; i < 10; i++) {
               LL_WWDG_SetCounter(WWDG, APP_WWDG_RELOAD_COUNTER);
               LL_mDelay(100);
+            }
+            charge_timeout++;
+            if (charge_timeout >= 300) {
+              BSP_Buzzer_BeepTimes(3);  // 充电超时, 蜂鸣 3 次错误提示
+              break;
             }
           }
 
@@ -372,9 +391,11 @@ int main(void)
       {
         // --- 常规低功耗: 1秒无触摸进入STOP ---
         // 进入低功耗前清除 RESET_EN, 防止 RX 唤醒后残留导致误复位
+        NVIC_DisableIRQ(USART1_IRQn);
         if (uart_flags_reg & FLAG_RESET_EN) {
           CLEAR_BIT(uart_flags_reg, FLAG_RESET_EN);
         }
+        NVIC_EnableIRQ(USART1_IRQn);
 #if DEBUG_FAST_IDLE
         LL_LPM_EnableSleep();
 #else
@@ -392,7 +413,9 @@ int main(void)
 #endif
         ADC_ReadBattery();  // 唤醒后读取一次 9V 电池电压
         if (adc_battery_raw < 800) {  // 电池电压过低, 蜂鸣5次警告，并重置 TOUCH_BUZZ_DIS
+          NVIC_DisableIRQ(USART1_IRQn);
           CLEAR_BIT(uart_flags_reg, FLAG_TOUCH_BUZZ_DIS);
+          NVIC_EnableIRQ(USART1_IRQn);
           BSP_Buzzer_BeepTimes(5);
         }
       }

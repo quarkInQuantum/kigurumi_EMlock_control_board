@@ -1,18 +1,18 @@
 
 
-OpenDocument="main.c", FilePath="C:/OneDrive/RM-program/lock_control_board_v2/Core/Src/main.c", Line=70
+OpenDocument="main.c", FilePath="C:/OneDrive/RM-program/lock_control_board_v2/Core/Src/main.c", Line=65
 OpenDocument="startup_stm32c011xx.s", FilePath="C:/OneDrive/RM-program/lock_control_board_v2/startup_stm32c011xx.s", Line=34
 OpenDocument="stm32c0xx_ll_wwdg.h", FilePath="C:/OneDrive/RM-program/lock_control_board_v2/Drivers/STM32C0xx_HAL_Driver/Inc/stm32c0xx_ll_wwdg.h", Line=138
 OpenDocument="stm32c0xx_ll_utils.c", FilePath="C:/OneDrive/RM-program/lock_control_board_v2/Drivers/STM32C0xx_HAL_Driver/Src/stm32c0xx_ll_utils.c", Line=82
 OpenDocument="stm32c0xx_it.c", FilePath="C:/OneDrive/RM-program/lock_control_board_v2/Core/Src/stm32c0xx_it.c", Line=196
 OpenToolbar="Debug", Floating=0, x=0, y=0
-OpenWindow="Registers 1", DockArea=RIGHT, x=0, y=1, w=723, h=488, TabPos=0, TopOfStack=0, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, FilteredItems=[], RefreshRate=1
-OpenWindow="Disassembly", DockArea=RIGHT, x=0, y=0, w=723, h=388, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Registers 1", DockArea=RIGHT, x=0, y=1, w=723, h=484, TabPos=0, TopOfStack=0, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, FilteredItems=[], RefreshRate=1
+OpenWindow="Disassembly", DockArea=RIGHT, x=0, y=0, w=723, h=392, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
 OpenWindow="Memory 1", DockArea=BOTTOM, x=1, y=0, w=1439, h=304, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, EditorAddress=0x0
-OpenWindow="Watched Data 1", DockArea=RIGHT, x=0, y=1, w=723, h=488, TabPos=1, TopOfStack=1, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
+OpenWindow="Watched Data 1", DockArea=RIGHT, x=0, y=1, w=723, h=484, TabPos=1, TopOfStack=1, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
 OpenWindow="Functions", DockArea=LEFT, x=0, y=0, w=167, h=1317, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
 OpenWindow="Data Sampling", DockArea=RIGHT, x=0, y=2, w=723, h=420, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0, VisibleTab=0, UniformSampleSpacing=0
-OpenWindow="Timeline", DockArea=LEFT, x=1, y=0, w=766, h=1317, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="1 ns / Div", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="538;1145", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="1236;-69", CodeGraphLegendShown=0, CodeGraphLegendPosition="1252;0"
+OpenWindow="Timeline", DockArea=LEFT, x=1, y=0, w=766, h=1317, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=1, DataPaneShown=1, PowerPaneShown=0, CodePaneShown=0, PinCursor="Cursor Movable", TimePerDiv="1 ns / Div", TimeStampFormat="Time", DataGraphDrawAsPoints=0, DataGraphLegendShown=1, DataGraphUniformSampleSpacing=0, DataGraphLegendPosition="539;1146", DataGraphShowNamesAtCursor=0, PowerGraphDrawAsPoints=0, PowerGraphLegendShown=0, PowerGraphAvgFilterTime=Off, PowerGraphAvgFilterLen=Off, PowerGraphUniformSampleSpacing=0, PowerGraphLegendPosition="543;-69", CodeGraphLegendShown=0, CodeGraphLegendPosition="559;0"
 OpenWindow="Console", DockArea=BOTTOM, x=0, y=0, w=1440, h=304, FilterBarShown=0, TotalValueBarShown=0, ToolBarShown=0
 SmartViewPlugin="", Page="", Toolbar="Hidden", Window="SmartView 1"
 TableHeader="Registers 1", SortCol="Name", SortOrder="ASCENDING", VisibleCols=["Name";"Value";"Description"], ColWidths=[171;105;421]

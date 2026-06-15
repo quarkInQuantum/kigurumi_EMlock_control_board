@@ -68,9 +68,11 @@
   *   | USART1_IRQHandler         | IDLE 帧接收完成 + ORE/FE/NE 错误处理       | (调用 UART_ParseFrame) |
   *   | DMA1_Channel2_3_IRQHandler| TX DMA (CH3) 完成 → 清 busy + 复位跳转检查 | uart_is_busy         |
   *
-  * @section ISR_Priority NVIC 优先级配置 (全部 Pri=0)
-  *   - 所有用户 ISR 使用相同优先级 (0), 不嵌套
-  *   - SysTick 优先级 3 (最低), 仅用于 LL_mDelay 轮询, 不产生中断
+  * @section ISR_Priority NVIC 优先级配置
+  *   - USART1 / DMA1_CH2_3 / RTC: Pri=0 (最高, 串口通信与 DMA 实时响应)
+  *   - EXTI0_1:                  Pri=2 (触摸传感器双沿检测)
+  *   - EXTI4_15 / SysTick:       Pri=3 (电源切换 / UART 唤醒 / 系统时钟轮询)
+  *   - 数值越小优先级越高, Pri=0 的 ISR 可抢占 Pri=2/3 的 ISR, 同级不嵌套
   ******************************************************************************
   */
 /* USER CODE END 0 */

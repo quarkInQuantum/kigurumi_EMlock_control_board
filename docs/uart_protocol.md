@@ -111,15 +111,20 @@
   0xA5    0x7F   0x00  0xDA
 ```
 
-C011 在发送完应答帧后立刻跳转到 System Memory 区域以执行片上 Bootloader,
+C011 在发送完应答帧后, 经由 DMA TX ISR 检测 `uart_reset_pending`,
+通过 BKP magic (0x5A5A) + NVIC_SystemReset 两阶段跳转进入片上 Bootloader,
 实现固件更新 (IAP)。
 
-**跳转流程**:
-1. 关闭全局中断 (`__disable_irq()`)
-2. 使用`LL_RCC_DeInit()`恢复时钟为默认值
-3. 重映射 System Memory 到地址 0x00000000 (`LL_SYSCFG_EnableRemapMemory()` 或等效)
-4. 设置 MSP 为 System Memory 首地址处的初始 SP
-5. 跳转到 System Memory 的 Reset Handler
+**跳转流程** (两阶段):
+1. DMA TX ISR 检测 `uart_reset_pending`, 调用 `UART_JumpToBootloader()`
+2. 写入 BOOTLOADER_MAGIC (0x5A5A) 到 PWR 备份寄存器 DR0
+3. 调用 `NVIC_SystemReset()` 触发 MCU 复位
+4. 复位后, `UART_Bootloader_CheckAndJump()` 在 `main()` 早期 (时钟配置前) 检测 DR0:
+   a. 匹配 magic → 清除 magic (防止二次跳转) → 关中断 `__disable_irq()`
+   b. 设置 MSP 为 System Memory 向量表首地址处的初始 SP
+   c. 设置 CONTROL=0 (确保 MSP + 特权模式)
+   d. 跳转到 System Memory (0x1FFF0000) 的 Reset Handler
+5. 不匹配 magic → 正常启动流程
 
 > **如果 `RESET_EN == 0`**: C011 返回 NAK (`CMD=0x00, LEN=1, DATA=错误码`), 不执行跳转。
 
@@ -147,13 +152,10 @@ C011 在发送完应答帧后立刻跳转到 System Memory 区域以执行片上
 
 ## 4. 标志字节 (FLAGS) 位定义
 
-```
-┌───────┬───────┬───────┬───────┬───────┬───────┬───────┬───────┐
-│ bit7  │ bit6  │ bit5  │ bit4  │ bit3  │ bit2  │ bit1  │ bit0  │
-│ RSVD  │RST_EN │D_SLEEP│ CHG   │ TPS   │LOCK_R │LOCK_L │TCH_BUZ│
-│ 保留  │复位允许│深睡眠 │充电状态│电源状态│右锁状态│左锁状态│触蜂关闭│
-└───────┴───────┴───────┴───────┴───────┴───────┴───────┴───────┘
-```
+| Bit | 7 | 6 | 5 | 4 | 3 | 2 | 1 | 0 |
+|-----|---|---|---|---|---|---|---|---|
+| **名称** | RSVD | RST_EN | D_SLEEP | CHG | TPS | LOCK_R | LOCK_L | TCH_BUZ |
+| **说明** | 保留 | 复位允许 | 深睡眠 | 充电状态 | 电源状态 | 右锁状态 | 左锁状态 | 触蜂关闭 |
 
 | 位 | 名称 | R/W | 0 | 1 |
 |----|------|-----|---|---|
@@ -174,33 +176,49 @@ C011 在发送完应答帧后立刻跳转到 System Memory 区域以执行片上
 
 串口通讯协议 **全部在 USART 中断服务函数中实现**, 不阻塞主循环。
 
-### 5.1 接收路径 (USART RX ISR → 空闲中断)
+### 5.1 接收路径 (USART ISR → 空闲中断)
 
-```
-USART RX 中断 (逐字节)
-  │
-  ├─ 状态机解析 HEADER → CMD → LEN → DATA → XOR
-  ├─ 收齐完整帧后校验 XOR
-  │   ├─ OK  → 执行命令, 将应答帧写入发送缓冲区
-  │   └─ FAIL → 将 NAK 帧写入发送缓冲区
-  └─ 启动 USART TX 中断逐字节发送应答
+```mermaid
+flowchart TD
+    A["USART RX 中断"] --> B["DMA CH2 自动接收字节到<br/>uart_rx_buf[32]"]
+    B --> C{"触发 IDLE 中断<br/>(帧结束检测)"}
+    C -->|"IDLE"| D["计算接收长度<br/>rx_len = BUF_SIZE - DMA_CNDTR"]
+    D --> E["UART_StopRxDma()"]
+    E --> F["UART_ParseFrame(buf, rx_len)"]
+    F --> G{"帧解析结果"}
+    G -->|"有效帧"| H["命令分发 → 组装应答<br/>→ UART_StartTxDma()"]
+    G -->|"无效帧/空帧"| I["uart_is_busy = false<br/>主循环将重启 DMA RX"]
+    H --> J["DMA CH3 发送应答"]
+    J --> K{"TC3 中断<br/>(TX 完成)"}
+    K --> L["UART_StopTxDma()"]
+    L --> M["uart_is_busy = false"]
+    M --> N{"uart_reset_pending?"}
+    N -->|"是"| O["UART_JumpToBootloader()"]
+    N -->|"否"| P["结束 — 等待下一帧"]
 ```
 
-- **Rx 缓冲区**: 环形缓冲区, 大小 32 字节
-- **帧同步**: 空闲中断 (IDLE line detection) + HEADER 字节双重同步
-- **超时**: 利用 USART 硬件空闲中断, 50ms 内未收到新字节视为帧丢弃
+- **Rx 缓冲区**: uart_rx_buf[32], DMA CH2 外设→存储器, NORMAL 模式
+- **帧同步**: USART IDLE 中断检测帧间隔; 帧解析时搜索 0x5A 帧头, 跳过 STOP0 唤醒字节 0x00
+- **超时**: USART 硬件 IDLE 检测 (一个字节时长无数据即触发), 无需软件定时器
 
 ### 5.2 发送路径 (USART TX ISR)
 
-```
-USART TX 中断 (逐字节)
-  │
-  └─ 从发送缓冲区取下一字节写入 TX DR
-      └─ 全部发送完毕后关闭 TXE 中断
+```mermaid
+flowchart TD
+    A["UART_StartTxDma()"] --> B["配置 DMA CH3<br/>存储器→USART_TDR"]
+    B --> C["清除 TC3 标志<br/>使能 TC3 中断"]
+    C --> D["使能 DMA CH3<br/>使能 USART DMA TX REQ"]
+    D --> E["DMA 自动逐字节发送"]
+    E --> F{"TC3 中断"}
+    F --> G["UART_StopTxDma()"]
+    G --> H["uart_is_busy = false"]
+    H --> I{"uart_reset_pending?"}
+    I -->|"是"| J["UART_JumpToBootloader()\n写 BKP magic → NVIC_SystemReset"]
+    I -->|"否"| K["结束"]
 ```
 
-- **Tx 缓冲区**: 线性缓冲区, 由应答组装逻辑一次性填入
-- **发送完成**: 关闭 TXE 中断, 回到空闲
+- **Tx 缓冲区**: static tx_dma_buf[16], 由应答组装逻辑一次性填入后启动 DMA
+- **发送完成**: TC3 中断清除 uart_is_busy, 同时检查是否有待执行的 Reset 跳转
 
 ### 5.3 与主循环的交互
 
@@ -218,16 +236,20 @@ USART TX 中断 (逐字节)
 
 ## 6. 通讯时序
 
-```
-主机                      C011 ISR               C011 主循环
- │                         │                       │
- │── 请求帧 ────────────→  │  逐字节接收+解析        │
- │                         │  组包→立即应答          │
- │←─ 应答帧 ────────────   │                       │
- │                         │  更新共享变量           │
- │                         │                       │  下次循环读取
- │      间隔 ≥ 5ms         │                       │
- │── 下一请求帧 ───────→   │                       │
+```mermaid
+sequenceDiagram
+    participant HOST as 主机
+    participant ISR as C011 ISR
+    participant LOOP as C011 主循环
+
+    HOST->>ISR: 请求帧 (逐字节接收+解析)
+    ISR->>ISR: 组包→检查 XOR→立即应答
+    ISR-->>HOST: 应答帧 (同一 ISR 上下文内)
+    ISR->>LOOP: 更新共享变量
+    Note over LOOP: 下次循环读取
+
+    Note over HOST: 等待 ≥5ms
+    HOST->>ISR: 下一请求帧
 ```
 
 - **帧间超时**: ISR 在收到 HEADER 后 50ms 内未收完整帧, 丢弃并复位接收状态机
@@ -269,47 +291,41 @@ C011 → 主机:  A5 02 01 35 XX  (回读: bit0=1 + 当前硬件状态)
 C011 → 主机:  A5 02 01 75 XX  (回读确认)
 ...
 主机 → C011:  5A 7F 00 25
-C011 → 主机:  A5 7F 00 DA    (应答后 10ms 跳转 System Memory)
-                              此后 C011 进入 Bootloader, 主机通过 STM32 协议烧录固件
+C011 → 主机:  A5 7F 00 DA    (应答后 DMA TX 完成 → ISR 写 BKP magic → NVIC_SystemReset)
+                              复位后 C011 检测 magic, 跳转 System Memory Bootloader,
+                              主机可通过 STM32 系统 Bootloader 协议 (UART) 烧录固件
 ```
 
 ---
 
-## 8. C011 端 ISR 状态机
+## 8. C011 端帧解析流程
 
-```
-                    ┌────────────────────┐
-                    │   IDLE (等待 HEADER) │
-                    └────────┬───────────┘
-                             │ 收到 0x5A
-                             ▼
-                    ┌────────────────────┐
-                    │  等待 CMD + LEN     │
-                    └────────┬───────────┘
-                             │ CMD + LEN 收齐
-                             ▼
-                    ┌────────────────────┐
-                    │  等待 DATA + XOR    │
-                    └────────┬───────────┘
-                             │ 收齐 LEN 字节 + XOR
-                             ▼
-                    ┌────────────────────┐
-                    │  校验 XOR           │
-                    └────┬──────┬────────┘
-                         │OK    │FAIL
-                         ▼      ▼
-                    ┌────────┐ ┌──────────┐
-                    │ 执行CMD │ │ 发送 NAK  │
-                    └───┬────┘ └────┬─────┘
-                        │           │
-                        ▼           │
-                    ┌────────┐      │
-                    │ 发送应答│      │
-                    └───┬────┘      │
-                        │           │
-                        └─────┬─────┘
-                              ▼
-                        回到 IDLE
+```mermaid
+flowchart TD
+    A["UART_ParseFrame(buf, len)"] --> B{"len < 3?"}
+    B -->|"是"| Z["uart_is_busy = false 返回"]
+    B -->|"否"| C["遍历 buf[i], 跳过 0x00"]
+    C --> D{"buf[i] == 0x5A<br/>(帧头)?"}
+    D -->|"否"| C
+    D -->|"是"| E{"剩余字节 ≥ 4<br/>(CMD+LEN+XOR)?"}
+    E -->|"否"| Z
+    E -->|"是"| F{"帧完整?<br/>i+3+datalen < len?"}
+    F -->|"否"| C
+    F -->|"是"| G{"XOR 校验通过?"}
+    G -->|"否"| C
+    G -->|"是"| H{"CMD?"}
+    H -->|"READ (0x01)"| I{"datalen == 0?"}
+    I -->|"是"| J["ADC_ReadBattery()<br/>组装 7 字节应答帧<br/>→ UART_SendResponse()"]
+    I -->|"否"| K["UART_SendNak(BAD_CMD)"]
+    H -->|"WRITE (0x02)"| L{"datalen == 1?"}
+    L -->|"是"| M["写入 FLAG_WRITABLE_MASK 位<br/>回显 flags_reg<br/>→ UART_SendResponse()"]
+    L -->|"否"| K
+    H -->|"RESET (0x7F)"| N{"datalen == 0?"}
+    N -->|"是"| O{"FLAG_RESET_EN?"}
+    O -->|"置位"| P["uart_reset_pending = true<br/>发送 ACK (4 字节)<br/>(DMA TX TC ISR 完成时实际跳转)"]
+    O -->|"清除"| Q["UART_SendNak(RST_DENY)"]
+    N -->|"否"| K
+    H -->|"其他"| K
 ```
 
 ---

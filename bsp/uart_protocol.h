@@ -85,7 +85,7 @@ extern volatile uint8_t uart_flags_reg;             /*!< 8-bit 标志寄存器 @
 extern volatile bool    uart_reset_pending;         /*!< 待执行复位跳转, DMA TX ISR 完成后执行  */
 extern volatile bool    uart_woke_from_deep_sleep;  /*!< 深度睡眠被 UART 唤醒标记              */
 
-extern uint8_t uart_rx_buf[UART_RX_BUF_SIZE];       /*!< DMA CH2 接收缓冲区 (32 字节)          */
+extern volatile uint8_t uart_rx_buf[UART_RX_BUF_SIZE];       /*!< DMA CH2 接收缓冲区 (32 字节, volatile)   */
 extern uint8_t uart_tx_buf[UART_TX_BUF_SIZE];       /*!< ISR 组装发送帧缓冲区 (16 字节)         */
 /**
   * @}
@@ -98,7 +98,7 @@ void UART_StartRxDma(void);
 void UART_StopRxDma(void);
 void UART_StartTxDma(const uint8_t *data, uint8_t len);
 void UART_StopTxDma(void);
-void UART_ParseFrame(const uint8_t *buf, uint16_t len);
+void UART_ParseFrame(const volatile uint8_t *buf, uint16_t len);
 void UART_UpdateHardwareFlags(void);
 void UART_JumpToBootloader(void);
 void UART_Bootloader_CheckAndJump(void);

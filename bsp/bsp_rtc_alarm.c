@@ -27,9 +27,10 @@ static uint8_t bin2bcd(uint8_t bin) { return ((bin / 10) << 4) | (bin % 10); }
   *          3. 解锁写保护 → 关闹钟 → 等待 ALRAWF → 更新闹钟寄存器
   *          4. 设 LL_RTC_ALMA_MASK_DATEWEEKDAY (屏蔽日期/星期, 仅匹配时分秒)
   *          5. 清 ALRAF → 开 ALRAIE → 开闹钟 → 恢复写保护
-  * @retval None
+  * @retval true  闹钟设置成功
+  * @retval false ALRAWF 超时, 闹钟未设置
   */
-void BSP_RTC_Alarm_SetDelta(uint32_t delta_sec)
+bool BSP_RTC_Alarm_SetDelta(uint32_t delta_sec)
 {
     /* 读取 RTC 当前时间 (BCD 格式), 提取时分秒 */
     uint32_t tr = LL_RTC_TIME_Get(RTC);
@@ -53,7 +54,7 @@ void BSP_RTC_Alarm_SetDelta(uint32_t delta_sec)
     while (LL_RTC_IsActiveFlag_ALRAW(RTC) == 0U) {
         if (timeout-- == 0U) {
             LL_RTC_EnableWriteProtection(RTC);
-            return;
+            return false;
         }
     }
 
@@ -66,4 +67,5 @@ void BSP_RTC_Alarm_SetDelta(uint32_t delta_sec)
     LL_RTC_EnableIT_ALRA(RTC);
     LL_RTC_ALMA_Enable(RTC);
     LL_RTC_EnableWriteProtection(RTC);
+    return true;
 }

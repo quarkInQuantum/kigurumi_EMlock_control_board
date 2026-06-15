@@ -184,7 +184,9 @@ void ADC_ReadBattery(void)
 
   /* 阻塞等待转换完成 */
   while (!LL_ADC_IsActiveFlag_EOC(ADC1)) {}
+  NVIC_DisableIRQ(USART1_IRQn);
   adc_battery_raw = LL_ADC_REG_ReadConversionData12(ADC1);
+  NVIC_EnableIRQ(USART1_IRQn);
   LL_ADC_ClearFlag_EOC(ADC1);
 
   /* 关闭 ADC 以省电 */

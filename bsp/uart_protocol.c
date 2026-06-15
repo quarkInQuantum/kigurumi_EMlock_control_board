@@ -33,8 +33,8 @@ volatile bool    uart_woke_from_deep_sleep  = false;
 /** @brief TOUCH1/TOUCH2 触摸状态 (由 EXTI0/1 ISR 更新, 用于组装 READ 应答) */
 extern volatile bool touch1, touch2;
 
-/** @brief DMA 接收缓冲区 */
-uint8_t uart_rx_buf[UART_RX_BUF_SIZE];
+/** @brief DMA 接收缓冲区 (DMA 写入, 需 volatile 防止编译器优化掉读取) */
+volatile uint8_t uart_rx_buf[UART_RX_BUF_SIZE];
 /** @brief 发送缓冲区 (暂未使用, 保留兼容) */
 uint8_t uart_tx_buf[UART_TX_BUF_SIZE];
 /** @brief DMA 发送专用缓冲区, 防止 DMA 访问栈上临时数组 */
@@ -48,7 +48,7 @@ static uint8_t tx_dma_buf[UART_TX_BUF_SIZE];
   * @param  len:  数据长度 (字节)
   * @retval XOR 值 (逐字节异或)
   */
-static uint8_t compute_xor(const uint8_t *data, uint8_t len)
+static uint8_t compute_xor(const volatile uint8_t *data, uint8_t len)
 {
     uint8_t x = 0;
     for (uint8_t i = 0; i < len; i++) x ^= data[i];
@@ -168,7 +168,7 @@ static void UART_HandleReset(void)
   *          3. XOR 校验, 通过后按 CMD 分发到 HandleRead/Write/Reset
   *          4. 未找到有效帧则 uart_is_busy = false, 主循环将重新启动 DMA 接收
   */
-void UART_ParseFrame(const uint8_t *buf, uint16_t len)
+void UART_ParseFrame(const volatile uint8_t *buf, uint16_t len)
 {
     if (len < 3) {  /* 至少需要 HEADER + CMD + LEN + XOR = 4 字节, 但 LEN 可能为 0 */
         uart_is_busy = false;
@@ -203,7 +203,7 @@ void UART_ParseFrame(const uint8_t *buf, uint16_t len)
         }
 
         /* ── 有效帧, 分发命令 ── */
-        const uint8_t *data = &buf[i + 3];
+        const volatile uint8_t *data = &buf[i + 3];
 
         switch (cmd) {
         case UART_CMD_READ:
@@ -251,9 +251,11 @@ void UART_UpdateHardwareFlags(void)
     if (LL_GPIO_ReadInputPort(TPS2116_ST_GPIO_Port) & TPS2116_ST_Pin) SET_BIT(hw, FLAG_TPS2116_ST);
     if (LL_GPIO_ReadInputPort(BQ25173_STAT_GPIO_Port) & BQ25173_STAT_Pin) SET_BIT(hw, FLAG_BQ25173_CHG);
 
-    /* 只更新只读位, 保留可写位 */
+    /* 只更新只读位, 保留可写位 (临界区防止 ISR 并发写入丢失) */
+    NVIC_DisableIRQ(USART1_IRQn);
     uint8_t rw_bits = uart_flags_reg & FLAG_WRITABLE_MASK;
     uart_flags_reg = rw_bits | hw;
+    NVIC_EnableIRQ(USART1_IRQn);
 }
 
 /* ── DMA 启动/停止 ───────────────────────────────────────── */
